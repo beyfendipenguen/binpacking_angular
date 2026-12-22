@@ -13,6 +13,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
@@ -22,6 +23,10 @@ import { ToastService } from '@app/core/services/toast.service';
 import { ErpIntegrationService } from '@app/features/services/erp-integration.service';
 import { ErpCredential, ErpListPageInfo, ErpOrderSummary, ErpRowImportState } from '@app/features/interfaces/erp-integration.interface';
 import { ErpCredentialDialogComponent } from './dialogs/erp-credential-dialog/erp-credential-dialog.component';
+import { OrderPreparation } from '@app/features/interfaces/order-preparation.interface';
+import { OrderPreparationService } from '@app/features/services/order-preparation.service';
+import { getApiErrorMessage } from '@app/core/utils/api-error.util';
+import { PreparationDialogComponent, PreparationTab } from './dialogs/preparation-dialog/preparation-dialog.component';
 import { ConfirmDialogComponent } from '@app/shared/generic-table/confirm-dialog/confirm-dialog.component';
 
 @Component({
@@ -41,6 +46,7 @@ import { ConfirmDialogComponent } from '@app/shared/generic-table/confirm-dialog
     MatProgressSpinnerModule,
     MatTooltipModule,
     MatChipsModule,
+    MatBadgeModule,
     MatButtonToggleModule,
     TranslateModule,
     HasPermissionDirective,
@@ -51,6 +57,7 @@ import { ConfirmDialogComponent } from '@app/shared/generic-table/confirm-dialog
 })
 export class IntegrationComponent implements OnInit, OnDestroy {
   private erpService = inject(ErpIntegrationService);
+  private preparations = inject(OrderPreparationService);
   private dialog = inject(MatDialog);
   private toastService = inject(ToastService);
   private translate = inject(TranslateService);
@@ -265,6 +272,9 @@ export class IntegrationComponent implements OnInit, OnDestroy {
                   this.rowErrors.set(order.order_number, order.last_import_error);
                 }
               });
+              // Aktarılmış siparişlerin hazırlık durumu (süren iş varsa izlenir)
+              this.preparations.load(orders.flatMap(o => o.order_id ? [o.order_id] : []))
+                .catch(() => { /* durum alınamazsa satır "Hazırla" gösterir */ });
 
               this.toastService.success(
                 this.translate.instant('INTEGRATION.ORDERS_FETCHED', { count: orders.length })
@@ -350,7 +360,7 @@ export class IntegrationComponent implements OnInit, OnDestroy {
     this.erpService.requestImportOrder(row.order_number, row.source_type, force).subscribe({
       next: () => {
         this.erpService
-          .pollImportOrder()
+          .pollImportOrder(row.order_number)
           .pipe(takeUntil(this.destroy$))
           .subscribe({
             next: (status) => {
@@ -373,6 +383,14 @@ export class IntegrationComponent implements OnInit, OnDestroy {
               // döndürünce) görünüyordu.
               if (status.order_id) {
                 row.order_id = status.order_id;
+                this.preparations.forget(status.order_id); // yeniden aktarma eskisini sildi
+              }
+              if (status.unmatched_codes?.length) {
+                // Sipariş eksik ürünle hazırlanmasın diye açıkça söyle
+                this.toastService.warning(this.translate.instant('INTEGRATION.UNMATCHED_PRODUCTS', {
+                  count: status.unmatched_codes.length,
+                  codes: status.unmatched_codes.slice(0, 10).join(', '),
+                }));
               }
               this.toastService.success(
                 this.translate.instant('INTEGRATION.ORDER_IMPORTED', { order_name: status.order_name })
@@ -393,6 +411,43 @@ export class IntegrationComponent implements OnInit, OnDestroy {
         this.rowErrors.set(row.order_number, message);
         this.toastService.error(message);
       },
+    });
+  }
+
+  // ───────────────────────── Hazırla ─────────────────────────
+
+  preparation(row: ErpOrderSummary): OrderPreparation | undefined {
+    return this.preparations.state(row.order_id);
+  }
+
+  isPreparing(row: ErpOrderSummary): boolean {
+    return this.preparations.isActive(row.order_id);
+  }
+
+  /** Satırdaki süren iş metni: "Sırada" ya da o anki adım. */
+  preparingLabel(row: ErpOrderSummary): string {
+    const state = this.preparation(row);
+    return state?.status === 'running' && state.step ? `PREPARATION.STEP.${state.step}` : 'PREPARATION.QUEUED';
+  }
+
+  /** Paletleme, tır, öneriler ve raporlar arka planda; ilerleme pencerede. */
+  prepareOrder(row: ErpOrderSummary): void {
+    if (!row.order_id) return;
+    const started = this.preparations.start(row.order_id);
+    const dialogRef = this.openPreparation(row.order_id);
+    started.catch(error => {
+      dialogRef.close();
+      this.toastService.error(getApiErrorMessage(error) || this.translate.instant('PREPARATION.START_ERROR'));
+    });
+  }
+
+  openPreparation(orderId: string, tab: PreparationTab = 'pallets') {
+    return this.dialog.open(PreparationDialogComponent, {
+      width: '860px',
+      maxWidth: '95vw',
+      maxHeight: '92vh',
+      autoFocus: false,
+      data: { orderId, tab },
     });
   }
 

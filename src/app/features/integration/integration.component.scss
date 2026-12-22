@@ -219,6 +219,17 @@ $white: #ffffff;
             align-items: center;
             gap: 8px;
           }
+
+          .preparing-btn {
+            min-width: 180px;
+          }
+
+          .unplaced-note {
+            margin-top: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #c62828;
+          }
         }
 
         .no-data-row {

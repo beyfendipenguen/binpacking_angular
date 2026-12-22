@@ -1,0 +1,161 @@
+<!-- Tır doluluk penceresi ve sipariş hazırlık penceresi kullanır -->
+@if (busy(); as text) {
+<div class="loading-container">
+  <mat-spinner diameter="42"></mat-spinner>
+  <span>{{ text | translate }}</span>
+</div>
+} @else if (result(); as r) {
+
+@if (undoInfo(); as u) {
+<div class="note" [class.done]="!confirmingUndo()" [class.warn]="confirmingUndo()">
+  <mat-icon>{{ confirmingUndo() ? 'warning_amber' : 'history' }}</mat-icon>
+  <span>
+    @if (confirmingUndo()) {
+    {{ 'FILL_ANALYSIS.UNDO_CONFIRM' | translate }}
+    } @else {
+    {{ 'FILL_ANALYSIS.LAST_APPLIED' | translate: { count: u.count } }}
+    ({{ u.applied_at | date: 'dd/MM/yyyy HH:mm' }})
+    }
+  </span>
+  <span class="actions">
+    @if (confirmingUndo()) {
+    <button mat-button (click)="confirmingUndo.set(false)">{{ 'COMMON.CANCEL' | translate }}</button>
+    }
+    <button mat-button (click)="undo()">
+      <mat-icon>undo</mat-icon>
+      {{ (confirmingUndo() ? 'FILL_ANALYSIS.UNDO_ANYWAY' : 'FILL_ANALYSIS.UNDO') | translate }}
+    </button>
+  </span>
+</div>
+}
+@if (r.weight_limit_suspicious) {
+<div class="note warn">
+  <mat-icon>warning_amber</mat-icon>
+  {{ 'FILL_ANALYSIS.LIMIT_SUSPICIOUS' | translate: { limit: r.weight_limit_kg } }}
+</div>
+}
+
+<!-- ===== Mevcut durum ===== -->
+@for (s of r.shipments; track s.shipment) {
+<div class="current-box">
+  @if (r.shipments.length > 1) {
+  <div class="stat shipment-no">
+    <span class="stat-label">{{ 'FILL_ANALYSIS.SHIPMENT' | translate }}</span>
+    <span class="stat-value">{{ s.shipment }}</span>
+  </div>
+  }
+  <div class="stat" [class.bad]="s.overweight">
+    <span class="stat-label">{{ 'FILL_ANALYSIS.WEIGHT' | translate }}</span>
+    <span class="stat-value">%{{ s.current.weight_pct }}</span>
+    <span class="stat-sub">
+      {{ s.current.weight_kg | number: '1.0-0' }} / {{ r.weight_limit_kg | number: '1.0-0' }} kg
+    </span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">{{ 'FILL_ANALYSIS.LENGTH_USED' | translate }}</span>
+    <span class="stat-value">%{{ s.current.length_used_pct }}</span>
+    <span class="stat-sub">
+      {{ 'FILL_ANALYSIS.FREE' | translate }}: {{ s.current.free_length_mm | number: '1.0-0' }} mm
+    </span>
+  </div>
+  <div class="stat" [class.bad]="s.current.unplaced">
+    <span class="stat-label">{{ 'FILL_ANALYSIS.PALLETS' | translate }}</span>
+    <span class="stat-value">{{ s.current.pallets }}</span>
+    @if (s.current.unplaced) {
+    <span class="stat-sub">{{ 'FILL_ANALYSIS.UNPLACED' | translate }}: {{ s.current.unplaced }}</span>
+    }
+  </div>
+</div>
+}
+
+@if (r.apply_all.length) {
+<div class="apply-all">
+  <span>{{ 'FILL_ANALYSIS.APPLY_ALL_INFO' | translate }}</span>
+  <button mat-flat-button color="primary" (click)="applyAll()">
+    <mat-icon>done_all</mat-icon>{{ 'FILL_ANALYSIS.APPLY_ALL' | translate }}
+  </button>
+</div>
+}
+
+<!-- ===== Öneriler ===== -->
+@for (s of r.suggestions; track s.id) {
+<section class="suggestion" [class.primary]="r.apply_all.includes(s.id)">
+  <header>
+    <mat-icon>{{ icon(s.kind) }}</mat-icon>
+    <h3>
+      {{ 'FILL_ANALYSIS.KIND.' + s.kind | translate }}
+      @if (r.shipments.length > 1) {
+      <span class="shipment-tag">{{ 'FILL_ANALYSIS.SHIPMENT' | translate }} {{ s.shipment }}</span>
+      }
+      @if (s.after.full && !s.before.full) {
+      <span class="tag full">{{ 'FILL_ANALYSIS.FULL' | translate }}</span>
+      }
+    </h3>
+    <button mat-stroked-button color="primary" (click)="apply(s)">
+      {{ 'FILL_ANALYSIS.APPLY' | translate }}
+    </button>
+  </header>
+
+  <ul class="changes">
+    @for (c of s.changes; track $index) {
+    <li>
+      <span class="where">
+        @switch (c.op) {
+        @case ('remove_pallet') {
+        {{ 'FILL_ANALYSIS.REMOVE_PALLET' | translate: { no: c.package_number } }}
+        }
+        @case ('change_pallet') {
+        {{ 'FILL_ANALYSIS.CHANGE_PALLET' | translate: { no: c.package_number } }}
+        <small>%{{ c.fill_before_pct }} → %{{ c.fill_after_pct }}</small>
+        }
+        @case ('add_pallet') {
+        {{ 'FILL_ANALYSIS.ADD_PALLET' | translate: { count: c.pallets } }}
+        <small>{{ c.pallet.width_mm }}×{{ c.pallet.depth_mm }}</small>
+        }
+        }
+      </span>
+      <span class="items">
+        @for (i of c.items; track i.product_id) {
+        <span class="item" [class.minus]="c.op === 'remove_pallet' || i.count < 0">
+          <b>{{ c.op === 'remove_pallet' || i.count < 0 ? '−' : '+' }}{{ abs(i.count) }}</b>
+          {{ productLabel(i.product_id) }}
+          @if (isNewProduct(i.product_id)) {
+          <span class="tag new" [title]="'FILL_ANALYSIS.NOT_IN_ORDER_TIP' | translate">
+            {{ 'FILL_ANALYSIS.NOT_IN_ORDER' | translate }}
+          </span>
+          }
+        </span>
+        }
+      </span>
+    </li>
+    }
+  </ul>
+
+  <div class="result-chips">
+    @if (s.before.unplaced !== s.after.unplaced) {
+    <span class="chip good">
+      {{ 'FILL_ANALYSIS.UNPLACED' | translate }}: {{ s.before.unplaced }} → <b>{{ s.after.unplaced }}</b>
+    </span>
+    }
+    <span class="chip">
+      {{ 'FILL_ANALYSIS.WEIGHT' | translate }}: %{{ s.before.weight_pct }} → <b>%{{ s.after.weight_pct }}</b>
+    </span>
+    <span class="chip">
+      {{ 'FILL_ANALYSIS.VOLUME' | translate }}: %{{ s.before.volume_pct }} → <b>%{{ s.after.volume_pct }}</b>
+    </span>
+    <span class="chip">
+      {{ 'FILL_ANALYSIS.FREE' | translate }}:
+      {{ s.before.free_length_mm | number: '1.0-0' }} → <b>{{ s.after.free_length_mm | number: '1.0-0' }} mm</b>
+    </span>
+    <span class="chip">
+      {{ 'FILL_ANALYSIS.PALLETS' | translate }}: {{ s.before.pallets }} → <b>{{ s.after.pallets }}</b>
+    </span>
+  </div>
+</section>
+} @empty {
+<div class="empty-state">
+  <mat-icon>check_circle_outline</mat-icon>
+  <p>{{ 'FILL_ANALYSIS.NO_SUGGESTION' | translate }}</p>
+</div>
+}
+}

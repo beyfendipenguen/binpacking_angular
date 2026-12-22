@@ -1,0 +1,152 @@
+<header class="dialog-header">
+  <div>
+    <h2>{{ state()?.order_name || ('PREPARATION.TITLE' | translate) }}</h2>
+    @if (order(); as o) {
+    <span class="subtitle">{{ o.customer }} · {{ o.truck_name }}</span>
+    }
+  </div>
+  <button mat-icon-button (click)="close()" [disabled]="suggesting()" [attr.aria-label]="'COMMON.CLOSE' | translate">
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<mat-dialog-content>
+  <!-- ===== Hazırlanıyor ===== -->
+  @if (active()) {
+  <ol class="prep-steps">
+    @for (step of steps; track step) {
+    <li [class.done]="$index < stepIndex()" [class.current]="$index === stepIndex()">
+      @if ($index < stepIndex()) {
+      <mat-icon>check_circle</mat-icon>
+      } @else if ($index === stepIndex()) {
+      <mat-spinner diameter="22" />
+      } @else {
+      <mat-icon>radio_button_unchecked</mat-icon>
+      }
+      {{ 'PREPARATION.STEP.' + step | translate }}
+    </li>
+    }
+  </ol>
+  <p class="hint">
+    {{ (state()?.status === 'queued' ? 'PREPARATION.QUEUED_HINT' : 'PREPARATION.RUNNING_HINT') | translate }}
+  </p>
+  }
+
+  <!-- ===== Hata ===== -->
+  @else if (state()?.status === 'failed') {
+  <div class="failed">
+    <mat-icon>error_outline</mat-icon>
+    <p>{{ state()?.error }}</p>
+    <button mat-flat-button color="primary" (click)="prepare()">
+      <mat-icon>refresh</mat-icon>{{ 'PREPARATION.RETRY' | translate }}
+    </button>
+  </div>
+  }
+
+  <!-- ===== Sonuç ===== -->
+  @else if (order(); as o) {
+  @if (unplacedCount(); as count) {
+  <div class="unplaced-alert">
+    <mat-icon>warning_amber</mat-icon>
+    <span>{{ 'PREPARATION.UNPLACED' | translate: { count } }}</span>
+    <button mat-button (click)="tabIndex.set(1)" [disabled]="suggesting()">
+      {{ 'PREPARATION.SEE_SUGGESTIONS' | translate }}
+    </button>
+    <button mat-stroked-button (click)="prepare({ multiShipment: true, keepPackages: true })" [disabled]="suggesting()">
+      {{ 'PREPARATION.MULTI_TRUCK' | translate }}
+    </button>
+  </div>
+  }
+
+  <mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="tabIndex.set($event)" animationDuration="0ms">
+    <!-- Paletler -->
+    <mat-tab>
+      <ng-template mat-tab-label>
+        {{ 'PREPARATION.PALLETS' | translate }} <span class="count">{{ o.pallets.length }}</span>
+      </ng-template>
+
+      <div class="summary">
+        <span>{{ 'PREPARATION.TRUCKS' | translate }}: <b>{{ truckCount() }}</b></span>
+        <span>
+          {{ 'PREPARATION.WEIGHT' | translate }}: <b>{{ placedWeight() | number: '1.0-0' }} kg</b>
+          @if (truckCount() === 1) {
+          / {{ o.weight_limit_kg | number: '1.0-0' }} kg
+          }
+        </span>
+        @if (lowCount()) {
+        <button type="button" class="low-filter" [class.on]="onlyLow()" (click)="onlyLow.set(!onlyLow())"
+          [attr.aria-pressed]="onlyLow()">
+          {{ 'PREPARATION.LOW_PALLETS' | translate: { count: lowCount() } }}
+        </button>
+        }
+      </div>
+
+      <ul class="pallets">
+        @for (p of visiblePallets(); track p.id) {
+        <li [class]="fillLevel(p.fill_pct)">
+          <span class="number">#{{ p.number }}</span>
+          <span class="fill">
+            <span class="bar"><span [style.width.%]="p.fill_pct"></span></span>
+            <b>%{{ p.fill_pct }}</b>
+          </span>
+          <span class="items">
+            @for (i of p.items; track $index) {
+            <span><b>{{ i.count }}</b> × {{ i.label }} <small>{{ i.size }}</small></span>
+            }
+          </span>
+          <span class="meta">
+            {{ p.size }} · {{ p.weight_kg | number: '1.0-0' }} kg
+            @if (p.truck === null) {
+            <span class="tag">{{ 'PREPARATION.NOT_PLACED' | translate }}</span>
+            } @else if (truckCount() > 1) {
+            <span class="tag neutral">{{ 'PREPARATION.TRUCK_NO' | translate: { no: p.truck } }}</span>
+            }
+          </span>
+        </li>
+        }
+      </ul>
+    </mat-tab>
+
+    <!-- Öneriler (sekme açılınca yüklenir) -->
+    <mat-tab [label]="'PREPARATION.SUGGESTIONS' | translate">
+      <ng-template matTabContent>
+        <div class="tab-body">
+          <app-fill-analysis-panel [orderId]="orderId" [reloadOrder]="reloadOrder" (busyChange)="onSuggesting($event)" />
+        </div>
+      </ng-template>
+    </mat-tab>
+
+    <!-- Dosyalar -->
+    <mat-tab [label]="'PREPARATION.FILES' | translate">
+      <div class="tab-body files">
+        @if (filesBusy()) {
+        <p class="hint"><mat-spinner diameter="20" /> {{ 'PREPARATION.FILES_UPDATING' | translate }}</p>
+        } @else {
+        @for (file of files(); track file.id) {
+        <button type="button" class="file" (click)="openFile(file)">
+          <mat-icon>{{ fileIcon(file) }}</mat-icon>
+          <span>{{ file.name }}</span>
+          <mat-icon class="download">download</mat-icon>
+        </button>
+        } @empty {
+        <p class="hint">{{ 'FILE.NO_FILES' | translate }}</p>
+        }
+        }
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+  }
+
+  @else {
+  <div class="loading"><mat-spinner diameter="40" /></div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button (click)="goToOrder()" [disabled]="suggesting() || active()">
+    <mat-icon>open_in_new</mat-icon>{{ 'INTEGRATION.GO_TO_ORDER' | translate }}
+  </button>
+  <button mat-flat-button color="primary" (click)="close()" [disabled]="suggesting()">
+    {{ (active() ? 'PREPARATION.CONTINUE_IN_BACKGROUND' : 'COMMON.CLOSE') | translate }}
+  </button>
+</mat-dialog-actions>

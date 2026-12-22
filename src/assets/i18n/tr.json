@@ -769,6 +769,36 @@
       "OTHER": "Diğer"
     }
   },
+  "PREPARATION": {
+    "TITLE": "Sipariş Hazırlama",
+    "PREPARE": "Hazırla",
+    "PREPARE_TIP": "Paletleri kur, tıra diz, önerileri ve raporları hazırla",
+    "RESULT": "Sonuç",
+    "RETRY": "Tekrar dene",
+    "START_ERROR": "Hazırlama başlatılamadı",
+    "QUEUED": "Sırada",
+    "QUEUED_HINT": "Sırada bekliyor. Pencereyi kapatabilirsiniz, işlem arka planda başlar.",
+    "RUNNING_HINT": "Birkaç saniye sürer. Pencereyi kapatıp başka siparişe geçebilirsiniz.",
+    "CONTINUE_IN_BACKGROUND": "Arka planda sürsün",
+    "PALLETS": "Paletler",
+    "SUGGESTIONS": "Öneriler",
+    "FILES": "Dosyalar",
+    "FILES_UPDATING": "Raporlar güncelleniyor...",
+    "TRUCKS": "Tır",
+    "WEIGHT": "Yük",
+    "LOW_PALLETS": "{{count}} palet az dolu",
+    "NOT_PLACED": "Sığmadı",
+    "TRUCK_NO": "Tır {{no}}",
+    "UNPLACED": "{{count}} palet tıra sığmadı",
+    "SEE_SUGGESTIONS": "Önerilere bak",
+    "MULTI_TRUCK": "Çoklu tırla hesapla",
+    "STEP": {
+      "packages": "Paletler kuruluyor",
+      "truck": "Tır diziliyor",
+      "suggestions": "Öneriler hazırlanıyor",
+      "reports": "Raporlar hazırlanıyor"
+    }
+  },
   "FILL_ANALYSIS": {
     "TITLE": "Tır Doluluk Önerileri",
     "SHIPMENT": "Sevkiyat",
@@ -1614,6 +1644,7 @@
     "IMPORT_ORDER": "İçeri Aktar",
     "ALREADY_IMPORTED": "İçeri Aktarıldı",
     "RETRY_IMPORT": "Tekrar Dene",
+    "UNMATCHED_PRODUCTS": "{{count}} ürün sistemde bulunamadı ve siparişe eklenmedi: {{codes}}",
     "IMPORT_ERROR": "Sipariş içeri aktarılırken hata oluştu",
     "ORDER_IMPORTED": "{{order_name}} içeri aktarıldı",
     "ORDER_NUMBER": "Sipariş No",

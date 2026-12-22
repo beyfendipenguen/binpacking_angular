@@ -769,6 +769,36 @@
       "OTHER": "Other"
     }
   },
+  "PREPARATION": {
+    "TITLE": "Order Preparation",
+    "PREPARE": "Prepare",
+    "PREPARE_TIP": "Build pallets, load the truck, prepare suggestions and reports",
+    "RESULT": "Result",
+    "RETRY": "Try again",
+    "START_ERROR": "Preparation could not be started",
+    "QUEUED": "Queued",
+    "QUEUED_HINT": "Waiting in the queue. You can close this window, the job will start in the background.",
+    "RUNNING_HINT": "Takes a few seconds. You can close this window and move on to another order.",
+    "CONTINUE_IN_BACKGROUND": "Continue in background",
+    "PALLETS": "Pallets",
+    "SUGGESTIONS": "Suggestions",
+    "FILES": "Files",
+    "FILES_UPDATING": "Updating reports...",
+    "TRUCKS": "Trucks",
+    "WEIGHT": "Load",
+    "LOW_PALLETS": "{{count}} low-fill pallets",
+    "NOT_PLACED": "Did not fit",
+    "TRUCK_NO": "Truck {{no}}",
+    "UNPLACED": "{{count}} pallets did not fit in the truck",
+    "SEE_SUGGESTIONS": "See suggestions",
+    "MULTI_TRUCK": "Use multiple trucks",
+    "STEP": {
+      "packages": "Building pallets",
+      "truck": "Loading the truck",
+      "suggestions": "Preparing suggestions",
+      "reports": "Preparing reports"
+    }
+  },
   "FILL_ANALYSIS": {
     "TITLE": "Truck Fill Suggestions",
     "SHIPMENT": "Shipment",
@@ -1614,6 +1644,7 @@
     "IMPORT_ORDER": "Import",
     "ALREADY_IMPORTED": "Imported",
     "RETRY_IMPORT": "Retry",
+    "UNMATCHED_PRODUCTS": "{{count}} products were not found and were not added to the order: {{codes}}",
     "IMPORT_ERROR": "An error occurred while importing the order",
     "ORDER_IMPORTED": "{{order_name}} imported",
     "ORDER_NUMBER": "Order No",

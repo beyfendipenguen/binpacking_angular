@@ -99,24 +99,26 @@ export class ErpIntegrationService {
     );
   }
 
-  getImportOrderStatus(): Observable<ErpImportOrderStatus> {
+  getImportOrderStatus(orderNumber: string): Observable<ErpImportOrderStatus> {
     const context = new HttpContext().set(SKIP_LOADING, true);
     return this.http.get<ErpImportOrderStatus>(
       `${this.baseUrl}/orders/erp/import-order-status/`,
-      { context }
+      { context, params: { order_number: orderNumber } }
     );
   }
 
   /**
-   * ready=true olana kadar import-order-status'u poll eder.
+   * ready=true olana kadar import-order-status'u poll eder. Durum sipariş
+   * başınadır: birden fazla sipariş aynı anda aktarılabilir.
    * Backend'in soft_time_limit'i 5 dk — 6 dk'da timeout ile vazgeçilir.
    */
   pollImportOrder(
+    orderNumber: string,
     intervalMs: number = 2000,
     timeoutMs: number = 6 * 60 * 1000
   ): Observable<ErpImportOrderStatus> {
     return timer(0, intervalMs).pipe(
-      switchMap(() => this.getImportOrderStatus()),
+      switchMap(() => this.getImportOrderStatus(orderNumber)),
       filter(status => status.ready),
       take(1),
       timeout(timeoutMs)

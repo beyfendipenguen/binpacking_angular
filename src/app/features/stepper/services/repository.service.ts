@@ -196,9 +196,11 @@ export class RepositoryService {
     );
   }
 
-  createReport(order_id: string): Observable<any> {
+  /** silent: genel yükleniyor perdesi açılmaz (rapor arka planda yenileniyor) */
+  createReport(order_id: string, silent = false): Observable<any> {
     const lang = this.languageService.getCurrentLanguage();
-    return this.http.post(`${this.api.getApiUrl()}/logistics/create-report/${order_id}/?lang=${lang}`, {});
+    const context = new HttpContext().set(SKIP_LOADING, silent);
+    return this.http.post(`${this.api.getApiUrl()}/logistics/create-report/${order_id}/?lang=${lang}`, {}, { context });
   }
 
   /**

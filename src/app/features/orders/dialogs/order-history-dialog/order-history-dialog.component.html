@@ -4,7 +4,12 @@
     <div class="header-titles">
       <h2 mat-dialog-title>{{ 'ORDER_HISTORY.TITLE' | translate }}</h2>
       <span class="header-subtitle">
-        {{ data.orderName }} · {{ data.companyName }}
+        {{ data.orderName }} · 
+        <span 
+          [matTooltip]="data.companyName" 
+          [matTooltipDisabled]="data.companyName.length <= 30">
+          {{ data.companyName | slice:0:30 }}{{ data.companyName.length > 30 ? '...' : '' }}
+        </span>
       </span>
     </div>
 
