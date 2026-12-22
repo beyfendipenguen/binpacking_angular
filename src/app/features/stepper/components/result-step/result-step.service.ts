@@ -57,6 +57,7 @@ export class ResultStepService {
     reportFiles: ReportFile[];
     shipments?: PackagePosition[][];
     isMultiShipment: boolean;
+    turnedCount: number;
   }> {
     const orderId = this.orderIdSignal();
 
@@ -84,6 +85,9 @@ export class ResultStepService {
         // Multi shipment ise shipments array gelir
         const shipments: PackagePosition[][] = raw.shipments.map((s: any) => s.result);
         const isMultiShipment = shipments.length > 1;
+        // Sığsın diye yön kuralına aykırı konan paletler (backend: turned_ids)
+        const turnedCount = raw.shipments.reduce(
+          (sum: number, s: any) => sum + (s.turned_ids?.length ?? 0), 0);
         const orderResult: PackagePosition[] = shipments[0] ?? [];
 
         return this.repositoryService.createReport(orderId).pipe(
@@ -92,6 +96,7 @@ export class ResultStepService {
             orderResult,
             shipments,
             isMultiShipment,
+            turnedCount,
             reportFiles: Array.isArray(reportResponse?.files)
               ? reportResponse.files.map((file: any) => ({
                 id: file.id,

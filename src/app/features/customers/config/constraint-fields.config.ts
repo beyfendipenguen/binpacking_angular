@@ -94,6 +94,17 @@ export const CONSTRAINT_FIELDS: ConstraintFieldConfig[] = [
     detailedInfo: 'CONSTRAINT.STACK_FOOTPRINT_TOLERANCE_DETAIL',
     validators: [Validators.min(0)],
   },
+  {
+    key: 'small_top_max_weight_pct',
+    label: 'CONSTRAINT.SMALL_TOP_MAX_WEIGHT',
+    type: 'number',
+    icon: 'filter_none',
+    group: 'CONSTRAINT.GROUP_STACK_TOLERANCE',
+    suffix: '%',
+    hint: 'CONSTRAINT.SMALL_TOP_MAX_WEIGHT_HINT',
+    detailedInfo: 'CONSTRAINT.SMALL_TOP_MAX_WEIGHT_DETAIL',
+    validators: [Validators.min(0), Validators.max(100)],
+  },
 
   // ─── Tır yükleme: arka boşluk + tonaj ───
   {

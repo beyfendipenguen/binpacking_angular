@@ -89,4 +89,11 @@ export class OrderService extends GenericCrudService<Order> {
       company_relation_id: companyRelationId,
     });
   }
+
+  /** Test için rastgele sipariş — backend'de sadece DEBUG açıkken var (canlıda 404). */
+  createRandomOrder(mixed: boolean) {
+    this.ensureApiUrl();
+    return this.http.post<{ id: string; name: string; customer: string; item_count: number }>(
+      `${this.apiUrl}create-random/`, { mixed });
+  }
 }

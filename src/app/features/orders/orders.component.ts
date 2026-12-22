@@ -25,6 +25,9 @@ import { OrderHistoryDialogComponent } from './dialogs/order-history-dialog/orde
 import { ChangeOrderNumberDialogComponent } from './dialogs/change-order-number-dialog/change-order-number-dialog.component';
 import { MergeOrdersDialogComponent } from './dialogs/merge-orders-dialog/merge-orders-dialog.component';
 import { ErpIntegrationService } from '@app/features/services/erp-integration.service';
+import { ToastService } from '@core/services/toast.service';
+import { getApiErrorMessage } from '@app/core/utils/api-error.util';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-orders',
@@ -43,6 +46,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
   router = inject(Router);
   private route = inject(ActivatedRoute);
   private erpService = inject(ErpIntegrationService);
+  private toastService = inject(ToastService);
   copiedOrderId: string | null = null;
 
   // "Entegrasyona Git" butonu — sadece company'nin bir ERP credential
@@ -50,6 +54,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
   // is_configured kontrolü — organizations/erp-credential/mine/ credential
   // satırı yoksa is_configured=false döner).
   hasErpCredential = false;
+
+  // "Rastgele Sipariş" test düğmesi — canlı derlemede (production) görünmez.
+  readonly isDevelopment = !environment.production;
+  isCreatingRandomOrder = false;
 
   // Tablonun üstündeki arama inputu — order.name, company_relation.
   // target_company.company_name ve order.extra_data (JSON, doluysa) içinde
@@ -329,6 +337,23 @@ export class OrdersComponent implements OnInit, OnDestroy {
         // Tabloyu tazele — yeni birleşik sipariş görünsün, kaynak siparişler kalksın
         this.genericTable?.loadData();
       }
+    });
+  }
+
+  /** Geliştirme ortamı: test için rastgele sipariş üretir ve tabloyu tazeler. */
+  createRandomOrder(mixed: boolean): void {
+    if (this.isCreatingRandomOrder) return;
+    this.isCreatingRandomOrder = true;
+    this.orderService.createRandomOrder(mixed).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (order) => {
+        this.isCreatingRandomOrder = false;
+        this.toastService.success(`${order.name} eklendi: ${order.customer}, ${order.item_count} kalem`);
+        this.genericTable?.loadData();
+      },
+      error: (error) => {
+        this.isCreatingRandomOrder = false;
+        this.toastService.error(getApiErrorMessage(error) || 'Rastgele sipariş oluşturulamadı');
+      },
     });
   }
 

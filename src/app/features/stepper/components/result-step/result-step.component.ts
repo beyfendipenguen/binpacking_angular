@@ -371,6 +371,10 @@ export class ResultStepComponent implements OnInit, OnDestroy {
           this.threeJSComponent?.playLoadAnimation();
 
           this.toastService.success(this.translate.instant('RESULT_STEP.PACKAGING_SUCCESS'));
+          if (result.turnedCount > 0) {
+            this.toastService.info(
+              this.translate.instant('RESULT_STEP.TURNED_PALLETS', { count: result.turnedCount }));
+          }
           this.calcVersion.update(v => v + 1);
 
           // Not: yerleşmeyen palet olması tek başına isDirty YAPMAZ — sonuç

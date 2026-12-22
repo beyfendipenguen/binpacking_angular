@@ -21,6 +21,9 @@ export interface ConstraintProfile  {
   // her iki eksende (width, depth) en fazla bu kadar (mm) küçük olabilir.
   // Yön tek taraflı: üst asla tabandan büyük olamaz. 0 = kapalı.
   stack_footprint_tolerance_mm: number;
+  // Küçük palet, üstü düz olan daha büyük paletin üstüne ancak ağırlığı
+  // alttakinin bu yüzdesini aşmıyorsa konur. 0 = kapalı.
+  small_top_max_weight_pct: number;
   // Tırın arkasında bilerek boş bırakılacak uzunluk (mm); raporlarda dolu sayılır. 0 = kapalı.
   rear_clearance_mm: number;
   // true ise her sevkiyatın toplam ağırlığı order.truck_weight_limit'i aşamaz.
@@ -79,6 +82,7 @@ export function createDefaultConstraintProfile(): ConstraintProfile {
     pallet_depth_margin_mm:0.0,
     pallet_width_margin_mm:0.0,
     stack_footprint_tolerance_mm: 0.0,
+    small_top_max_weight_pct: 0.0,
     rear_clearance_mm: 0.0,
     enforce_weight_limit: false,
     max_geometric_ratio: 2.0,

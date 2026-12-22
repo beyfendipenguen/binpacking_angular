@@ -55,6 +55,24 @@
           {{ 'ORDER.GO_TO_INTEGRATION' | translate }}
         </button>
         }
+        <!-- Sadece geliştirme ortamında (environment.production = false) -->
+        @if (isDevelopment) {
+        <button mat-stroked-button color="accent" type="button" [matMenuTriggerFor]="randomOrderMenu"
+          [disabled]="isCreatingRandomOrder">
+          <mat-icon>casino</mat-icon>
+          Rastgele Sipariş (dev)
+        </button>
+        <mat-menu #randomOrderMenu="matMenu">
+          <button mat-menu-item type="button" (click)="createRandomOrder(false)">
+            <mat-icon>view_module</mat-icon>
+            <span>Düzenli: az kalem, çok adet</span>
+          </button>
+          <button mat-menu-item type="button" (click)="createRandomOrder(true)">
+            <mat-icon>shuffle</mat-icon>
+            <span>Karışık: çok kalem, az adet</span>
+          </button>
+        </mat-menu>
+        }
     </div>
     <app-generic-table *appHasPermission="'orders.view_order'" [service]="orderService"
       [displayedColumns]="displayedColumns" [columnTypes]="columnTypes"
