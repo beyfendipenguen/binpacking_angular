@@ -842,7 +842,15 @@
     "APPLY_ALL": "Apply all",
     "APPLY_ALL_INFO": "Apply the green-framed suggestions in one go.",
     "UNDO_CONFIRM": "The order was changed after the suggestion. Undoing will also discard those later changes.",
-    "UNDO_ANYWAY": "Undo anyway"
+    "UNDO_ANYWAY": "Undo anyway",
+    "SELECT_ALL": "Select all",
+    "SELECT_ROW": "Select this row",
+    "APPLY_SELECTED": "Apply selected ({{count}})",
+    "CHECKING": "Trying it in the truck...",
+    "NOTHING_SELECTED": "Select at least one row to apply.",
+    "SELECTION_DOES_NOT_FIT": "This selection does not fit in the truck together or exceeds the weight limit. Also select the removal that makes room for the addition.",
+    "FEWER": "Fewer",
+    "MORE": "More"
   },
   "RESULT_STEP": {
     "PROCESSING": "Processing...",

@@ -842,7 +842,15 @@
     "APPLY_ALL": "Hepsini uygula",
     "APPLY_ALL_INFO": "Yeşil çerçeveli önerileri tek seferde uygula.",
     "UNDO_CONFIRM": "Öneriden sonra sipariş değişti. Geri alırsanız sonraki değişiklikler de silinir.",
-    "UNDO_ANYWAY": "Yine de geri al"
+    "UNDO_ANYWAY": "Yine de geri al",
+    "SELECT_ALL": "Tümünü seç",
+    "SELECT_ROW": "Bu satırı seç",
+    "APPLY_SELECTED": "Seçilenleri uygula ({{count}})",
+    "CHECKING": "Tırda deneniyor...",
+    "NOTHING_SELECTED": "Uygulamak için en az bir satır seçin.",
+    "SELECTION_DOES_NOT_FIT": "Bu seçim birlikte tıra sığmıyor ya da tonajı aşıyor. Eklemeye yer açan çıkarmayı da seçin.",
+    "FEWER": "Azalt",
+    "MORE": "Artır"
   },
   "RESULT_STEP": {
     "PROCESSING": "İşlem Devam Ediyor...",

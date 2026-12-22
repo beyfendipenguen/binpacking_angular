@@ -178,12 +178,23 @@
 
     li {
       display: flex;
+      align-items: center;
       gap: 12px;
       padding: 4px 0;
       border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 
       &:last-child {
         border-bottom: 0;
+      }
+
+      &.off .where,
+      &.off .items {
+        opacity: 0.4;
+      }
+
+      // Kutunun kendi boşluğu satırları gereksiz uzatmasın
+      mat-checkbox {
+        margin: -8px -8px -8px -10px;
       }
     }
 
@@ -212,6 +223,52 @@
     .item.minus b {
       color: #c62828;
     }
+  }
+
+  .select-all {
+    margin: 4px 0 -6px -10px;
+    font-size: 13px;
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    b {
+      min-width: 18px;
+      text-align: center;
+    }
+
+    button {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid rgba(0, 0, 0, 0.25);
+      border-radius: 50%;
+      background: none;
+      line-height: 1;
+      cursor: pointer;
+
+      &:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+    }
+  }
+
+  .selection-hint,
+  .selection-error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0 2px;
+    font-size: 13px;
+    color: rgba(0, 0, 0, 0.6);
+  }
+
+  .selection-error {
+    color: #c62828;
   }
 
   .result-chips {

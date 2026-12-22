@@ -68,7 +68,7 @@
 </div>
 }
 
-@if (r.apply_all.length) {
+@if (canApplyAll()) {
 <div class="apply-all">
   <span>{{ 'FILL_ANALYSIS.APPLY_ALL_INFO' | translate }}</span>
   <button mat-flat-button color="primary" (click)="applyAll()">
@@ -87,18 +87,34 @@
       @if (r.shipments.length > 1) {
       <span class="shipment-tag">{{ 'FILL_ANALYSIS.SHIPMENT' | translate }} {{ s.shipment }}</span>
       }
-      @if (s.after.full && !s.before.full) {
+      @if (after(s)?.full && !s.before.full) {
       <span class="tag full">{{ 'FILL_ANALYSIS.FULL' | translate }}</span>
       }
     </h3>
-    <button mat-stroked-button color="primary" (click)="apply(s)">
+    <button mat-stroked-button color="primary" (click)="apply(s)" [disabled]="!after(s)">
+      @if (isCustom(s)) {
+      {{ 'FILL_ANALYSIS.APPLY_SELECTED' | translate: { count: selectedCount(s) } }}
+      } @else {
       {{ 'FILL_ANALYSIS.APPLY' | translate }}
+      }
     </button>
   </header>
 
+  @if (s.selectable && s.changes.length > 1) {
+  <mat-checkbox class="select-all" [checked]="selectedCount(s) === s.changes.length"
+    [indeterminate]="selectedCount(s) > 0 && selectedCount(s) < s.changes.length"
+    (change)="toggleAll(s, $event.checked)">
+    {{ 'FILL_ANALYSIS.SELECT_ALL' | translate }} ({{ selectedCount(s) }}/{{ s.changes.length }})
+  </mat-checkbox>
+  }
+
   <ul class="changes">
     @for (c of s.changes; track $index) {
-    <li>
+    <li [class.off]="!count(s, $index)">
+      @if (s.selectable) {
+      <mat-checkbox [checked]="count(s, $index) > 0" (change)="toggle(s, $index, $event.checked)"
+        [attr.aria-label]="'FILL_ANALYSIS.SELECT_ROW' | translate" />
+      }
       <span class="where">
         @switch (c.op) {
         @case ('remove_pallet') {
@@ -109,11 +125,20 @@
         <small>%{{ c.fill_before_pct }} → %{{ c.fill_after_pct }}</small>
         }
         @case ('add_pallet') {
-        {{ 'FILL_ANALYSIS.ADD_PALLET' | translate: { count: c.pallets } }}
+        {{ 'FILL_ANALYSIS.ADD_PALLET' | translate: { count: count(s, $index) || c.pallets } }}
         <small>{{ c.pallet.width_mm }}×{{ c.pallet.depth_mm }}</small>
         }
         }
       </span>
+      @if (s.selectable && c.op === 'add_pallet' && c.pallets! > (c.step ?? 1)) {
+      <span class="stepper">
+        <button type="button" (click)="setCount(s, $index, count(s, $index) - (c.step ?? 1))"
+          [disabled]="count(s, $index) <= 0" [attr.aria-label]="'FILL_ANALYSIS.FEWER' | translate">−</button>
+        <b>{{ count(s, $index) }}</b>
+        <button type="button" (click)="setCount(s, $index, count(s, $index) + (c.step ?? 1))"
+          [disabled]="count(s, $index) >= c.pallets!" [attr.aria-label]="'FILL_ANALYSIS.MORE' | translate">+</button>
+      </span>
+      }
       <span class="items">
         @for (i of c.items; track i.product_id) {
         <span class="item" [class.minus]="c.op === 'remove_pallet' || i.count < 0">
@@ -131,26 +156,34 @@
     }
   </ul>
 
+  @if (after(s); as after) {
   <div class="result-chips">
-    @if (s.before.unplaced !== s.after.unplaced) {
+    @if (s.before.unplaced !== after.unplaced) {
     <span class="chip good">
-      {{ 'FILL_ANALYSIS.UNPLACED' | translate }}: {{ s.before.unplaced }} → <b>{{ s.after.unplaced }}</b>
+      {{ 'FILL_ANALYSIS.UNPLACED' | translate }}: {{ s.before.unplaced }} → <b>{{ after.unplaced }}</b>
     </span>
     }
     <span class="chip">
-      {{ 'FILL_ANALYSIS.WEIGHT' | translate }}: %{{ s.before.weight_pct }} → <b>%{{ s.after.weight_pct }}</b>
+      {{ 'FILL_ANALYSIS.WEIGHT' | translate }}: %{{ s.before.weight_pct }} → <b>%{{ after.weight_pct }}</b>
     </span>
     <span class="chip">
-      {{ 'FILL_ANALYSIS.VOLUME' | translate }}: %{{ s.before.volume_pct }} → <b>%{{ s.after.volume_pct }}</b>
+      {{ 'FILL_ANALYSIS.VOLUME' | translate }}: %{{ s.before.volume_pct }} → <b>%{{ after.volume_pct }}</b>
     </span>
     <span class="chip">
       {{ 'FILL_ANALYSIS.FREE' | translate }}:
-      {{ s.before.free_length_mm | number: '1.0-0' }} → <b>{{ s.after.free_length_mm | number: '1.0-0' }} mm</b>
+      {{ s.before.free_length_mm | number: '1.0-0' }} → <b>{{ after.free_length_mm | number: '1.0-0' }} mm</b>
     </span>
     <span class="chip">
-      {{ 'FILL_ANALYSIS.PALLETS' | translate }}: {{ s.before.pallets }} → <b>{{ s.after.pallets }}</b>
+      {{ 'FILL_ANALYSIS.PALLETS' | translate }}: {{ s.before.pallets }} → <b>{{ after.pallets }}</b>
     </span>
   </div>
+  } @else if (selectionError(s); as error) {
+  <p class="selection-error"><mat-icon>error_outline</mat-icon>{{ error }}</p>
+  } @else {
+  <p class="selection-hint">
+    {{ (selectedCount(s) ? 'FILL_ANALYSIS.CHECKING' : 'FILL_ANALYSIS.NOTHING_SELECTED') | translate }}
+  </p>
+  }
 </section>
 } @empty {
 <div class="empty-state">

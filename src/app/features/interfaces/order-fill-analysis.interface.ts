@@ -30,6 +30,10 @@ export interface FillSuggestionChange {
   items: { product_id: string; count: number }[];
   /** add_pallet: aynı paletten kaç tane */
   pallets?: number;
+  /** add_pallet: seçilebilecek en küçük adet (çift paletlerde 2) */
+  step?: number;
+  /** Birlikte seçilmesi gereken satırlar (9+9 çiftleri) */
+  linked: number[];
   fill_before_pct?: number;
   fill_after_pct?: number;
 }
@@ -57,6 +61,8 @@ export interface FillSuggestion {
   before: FillAnalysisMetrics;
   after: FillAnalysisMetrics;
   has_new_product: boolean;
+  /** Satırları tek tek seçilebilir mi (ürün taşıma önerileri bölünemez) */
+  selectable: boolean;
 }
 
 export interface FillAnalysisResult {
@@ -67,6 +73,12 @@ export interface FillAnalysisResult {
   suggestions: FillSuggestion[];
   /** "Hepsini uygula": tır başına bir öneri id'si */
   apply_all: string[];
+}
+
+/** Önerinin seçilen satırı; count sadece "yeni palet" satırında 1'den büyük olabilir */
+export interface FillSelectionRow {
+  index: number;
+  count: number;
 }
 
 /** Geri alınabilecek son uygulama (veritabanında durur, oturuma bağlı değil) */
