@@ -17,8 +17,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { MatButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
-import { Subject } from 'rxjs';
-import { takeUntil, finalize, take, withLatestFrom } from 'rxjs/operators';
+import { firstValueFrom, forkJoin, Subject } from 'rxjs';
+import { takeUntil, finalize, map, take, withLatestFrom } from 'rxjs/operators';
 
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
@@ -29,12 +29,17 @@ import { ThreeJSTruckVisualizationComponent } from '@shared/threejs-truck-visual
 import { AppState, selectRemainingProducts, selectStep3IsDirty, selectOrderId, selectIsEditMode, selectHasRevisedOrder, selectOrderResult, selectOrderResultId, selectStep3CurrentViewType, selectStep3ReportFiles, selectActiveShipmentIndex, selectIsMultiShipment, selectShipments, selectCurrentStep, selectStep2IsDirty, selectAllowUnplaced } from '@app/store';
 import { StepperUiActions } from '@app/store/stepper/actions/stepper-ui.actions';
 import { StepperResultActions } from '@app/store/stepper/actions/stepper-result.actions';
-import { ReportFile, ResultStepService } from './result-step.service';
+import { StepperInvoiceUploadActions } from '@app/store/stepper/actions/stepper-invoice-upload.actions';
+import { StepperPackageActions } from '@app/store/stepper/actions/stepper-package.actions';
+import { LoadedResult, ReportFile, ResultStepService } from './result-step.service';
 import { PackagePosition } from '@app/features/interfaces/order-result.interface';
 import { DisableAuthDirective } from '@app/core/auth/directives/disable-auth.directive';
 import { HasPermissionDirective } from '@app/core/auth/directives/has-permission.directive';
 import { getApiErrorMessage } from '@app/core/utils/api-error.util';
 import { OrderFillAnalysisService } from '@features/services/order-fill-analysis.service';
+import { OrderFillAnalysis } from '@features/interfaces/order-fill-analysis.interface';
+import { PackageService } from '@features/services/package.service';
+import { RepositoryService } from '@features/stepper/services/repository.service';
 import { FillAnalysisDialogComponent } from './fill-analysis-dialog/fill-analysis-dialog.component';
 import { OrderFeedbackService } from '@features/services/order-feedback.service';
 import { FeedbackSectionKey } from '@features/interfaces/order-feedback.interface';
@@ -64,11 +69,13 @@ export class ResultStepComponent implements OnInit, OnDestroy {
   private readonly resultStepService = inject(ResultStepService);
   private readonly fillAnalysisService = inject(OrderFillAnalysisService);
   private readonly feedbackService = inject(OrderFeedbackService);
+  private readonly packageService = inject(PackageService);
+  private readonly repositoryService = inject(RepositoryService);
 
   /** Her başarılı hesaplamada artar; beğen/beğenme butonlarını sıfırlar. */
   readonly calcVersion = signal(0);
 
-  // "Tır nasıl tam dolar?" analizi çalışırken butonda spinner için
+  // Doluluk önerileri hazırlanırken butonda spinner için
   readonly fillAnalysisLoading = signal(false);
 
   // Signals
@@ -93,6 +100,8 @@ export class ResultStepComponent implements OnInit, OnDestroy {
     !!this.orderResultIdSignal()
   );
   readonly isDirtySignal = this.store.selectSignal(selectStep3IsDirty);
+  private readonly isEditModeSignal = this.store.selectSignal(selectIsEditMode);
+  private readonly hasRevisedOrderSignal = this.store.selectSignal(selectHasRevisedOrder);
   /** Şirket politikası (backend şema politikası): yerleşmeyen paletlerle kayıt/rapor serbest mi (örn. Sanica). */
   readonly allowUnplaced = this.store.selectSignal(selectAllowUnplaced);
   readonly remainingProducts = this.store.selectSignal(selectRemainingProducts);
@@ -336,39 +345,7 @@ export class ResultStepComponent implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (result) => {
-
-          this.store.dispatch(StepperResultActions.setOrderResultId({
-            orderResultId: result.orderResultId
-          }));
-
-          // -1 işaretli satırları her shipment'tan ayıkla, deleted havuzuna topla
-          const allShipments = result.shipments && result.shipments.length > 0
-            ? result.shipments
-            : [result.orderResult];
-
-          const deletedRows: PackagePosition[] = [];
-          const cleanShipments: PackagePosition[][] = allShipments.map(shipment => {
-            const valid = shipment.filter(row => row[0] !== -1);
-            const invalid = shipment.filter(row => row[0] === -1);
-            deletedRows.push(...invalid);
-            return valid;
-          });
-
-          const firstShipmentResult = cleanShipments[0] ?? [];
-
-          this.threeJSComponent?.suppressNextStoreSync();
-          this.store.dispatch(StepperResultActions.loadOrderResultSuccess({
-            orderResult: firstShipmentResult,
-            reportFiles: result.reportFiles,
-            shipments: result.isMultiShipment ? cleanShipments : [],
-            isMultiShipment: result.isMultiShipment,
-            deletedPackages: deletedRows
-          }));
-
-          this.threeJSComponent?.reset();
-          this.threeJSComponent?.safeProcessData();
-          // Yeni hesap: paletler arka kapıdan sırayla içeri kayar (sadece görsel)
-          this.threeJSComponent?.playLoadAnimation();
+          this.showResult(result);
 
           this.toastService.success(this.translate.instant('RESULT_STEP.PACKAGING_SUCCESS'));
           if (result.turnedCount > 0) {
@@ -383,8 +360,7 @@ export class ResultStepComponent implements OnInit, OnDestroy {
 
           this.cdr.markForCheck();
 
-          // Hesap + OrderResult hazır → "tır nasıl tam dolar?" analizi.
-          // Öneri çıkarsa dialog kendiliğinden açılır; çıkmazsa sessiz kalır.
+          // Hesap + OrderResult hazır → tır doluluk önerileri
           this.runFillAnalysisAfterCalculation();
         },
         error: (error) => {
@@ -401,19 +377,59 @@ export class ResultStepComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Backend'den gelen yerleşimi store'a ve 3D sahneye koyar. */
+  private showResult(result: LoadedResult): void {
+    this.store.dispatch(StepperResultActions.setOrderResultId({
+      orderResultId: result.orderResultId
+    }));
+
+    // -1 işaretli satırları her shipment'tan ayıkla, deleted havuzuna topla
+    const allShipments = result.shipments && result.shipments.length > 0
+      ? result.shipments
+      : [result.orderResult];
+
+    const deletedRows: PackagePosition[] = [];
+    const cleanShipments: PackagePosition[][] = allShipments.map(shipment => {
+      const valid = shipment.filter(row => row[0] !== -1);
+      const invalid = shipment.filter(row => row[0] === -1);
+      deletedRows.push(...invalid);
+      return valid;
+    });
+
+    const firstShipmentResult = cleanShipments[0] ?? [];
+
+    this.threeJSComponent?.suppressNextStoreSync();
+    this.store.dispatch(StepperResultActions.loadOrderResultSuccess({
+      orderResult: firstShipmentResult,
+      reportFiles: result.reportFiles,
+      shipments: result.isMultiShipment ? cleanShipments : [],
+      isMultiShipment: result.isMultiShipment,
+      deletedPackages: deletedRows
+    }));
+
+    this.threeJSComponent?.reset();
+    this.threeJSComponent?.safeProcessData();
+    // Yeni hesap: paletler arka kapıdan sırayla içeri kayar (sadece görsel)
+    this.threeJSComponent?.playLoadAnimation();
+  }
+
   // ========================================
-  // TIR DOLULUK ANALİZİ
+  // TIR DOLULUK ÖNERİLERİ
   // ========================================
 
+  /** Pencere kendiliğinden ancak kayda değer bir öneri varsa açılır (tonaj % + hacim % puanı). */
+  private static readonly AUTO_OPEN_MIN_GAIN = 5;
+  readonly suggestionCount = signal(0);
+
   /**
-   * Hesaplama bittikten sonra analizi arka planda çalıştırır (sonuç
+   * Hesaplama bittikten sonra önerileri arka planda hazırlar (sonuç
    * gösterimini geciktirmez). Hata olursa sessizce geçer — analiz opsiyonel.
-   * has_suggestions=true ise dialog otomatik açılır.
    */
   private runFillAnalysisAfterCalculation(): void {
     const orderId = this.orderIdSignal();
     if (!orderId) return;
 
+    this.suggestionCount.set(0);
     this.fillAnalysisLoading.set(true);
     this.fillAnalysisService.analyze(orderId).pipe(
       takeUntil(this.destroy$),
@@ -423,31 +439,76 @@ export class ResultStepComponent implements OnInit, OnDestroy {
       })
     ).subscribe({
       next: (analysis) => {
-        if (analysis?.has_suggestions) {
-          this.dialog.open(FillAnalysisDialogComponent, {
-            width: '820px',
-            maxWidth: '95vw',
-            maxHeight: '90vh',
-            autoFocus: false,
-            data: { orderId, analysis },
-          });
+        const { suggestions, shipments } = analysis.result;
+        this.suggestionCount.set(suggestions.length);
+        const mustFix = shipments.some(s => s.overweight || s.current.unplaced > 0);
+        const worthIt = suggestions.some(s => s.gain >= ResultStepComponent.AUTO_OPEN_MIN_GAIN);
+        if (suggestions.length && (mustFix || worthIt)) {
+          this.showFillAnalysisDialog(orderId, analysis);
         }
       },
       error: () => { /* analiz opsiyonel — sessiz geç */ },
     });
   }
 
-  /** Butondan: en son kaydı gösterir (yoksa dialog analizi çalıştırır). */
-  openFillAnalysis(): void {
+  /** Butondan: siparişin ekrandaki haline ait önerileri gösterir. */
+  async openFillAnalysis(): Promise<void> {
     const orderId = this.orderIdSignal();
-    if (!orderId) return;
+    if (!orderId || this.fillAnalysisLoading()) return;
+
+    // Elle yapılan taşıma/çıkarma henüz kaydedilmediyse önce kaydet:
+    // öneriler backend'deki yerleşime göre hesaplanır.
+    if (this.isDirtySignal()) {
+      this.fillAnalysisLoading.set(true);
+      try {
+        await this.resultStepService.persistOrderResult();
+      } catch (error) {
+        this.toastService.error(this.getErrorMessage(error));
+        return;
+      } finally {
+        this.fillAnalysisLoading.set(false);
+      }
+    }
+    this.showFillAnalysisDialog(orderId);
+  }
+
+  private showFillAnalysisDialog(orderId: string, analysis?: OrderFillAnalysis): void {
     this.dialog.open(FillAnalysisDialogComponent, {
       width: '820px',
       maxWidth: '95vw',
       maxHeight: '90vh',
       autoFocus: false,
-      data: { orderId },
+      data: {
+        orderId,
+        analysis,
+        needsRevision: () => this.isEditModeSignal() && !this.hasRevisedOrderSignal(),
+        reloadOrder: (revised: boolean) => this.reloadOrder(orderId, revised),
+      },
     });
+  }
+
+  /**
+   * Öneri backend'de siparişe uygulandı / geri alındı: adetler, paketler ve
+   * yerleşim yeniden okunur. Raporlar arka planda üretilir, kullanıcı beklemez;
+   * hazır olana kadar "kaydedilmedi" işareti eski raporun açılmasını önler.
+   */
+  private async reloadOrder(orderId: string, revised: boolean): Promise<void> {
+    if (revised) {
+      this.store.dispatch(StepperUiActions.reviseOrderSuccess());
+    }
+    this.suggestionCount.set(0);
+    const { orderDetails, packages, result } = await firstValueFrom(forkJoin({
+      orderDetails: this.repositoryService.orderDetails(orderId),
+      packages: this.packageService.getAll({ order_id: orderId, limit: 1000 }).pipe(map(r => r.results)),
+      result: this.resultStepService.loadResult(orderId),
+    }));
+    this.store.dispatch(StepperInvoiceUploadActions.upsertManySuccess({ orderDetails }));
+    this.store.dispatch(StepperPackageActions.loadPackagesSuccess({ packages }));
+    this.showResult({ ...result, reportFiles: this.reportFilesSignal() });
+    this.store.dispatch(StepperResultActions.setIsDirty({ isDirty: true }));
+    this.store.dispatch(StepperResultActions.createReportFile({ orderId }));
+    this.calcVersion.update(v => v + 1);
+    this.cdr.markForCheck();
   }
 
   // ========================================

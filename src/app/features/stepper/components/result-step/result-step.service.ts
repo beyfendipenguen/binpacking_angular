@@ -26,6 +26,15 @@ export interface CalculationResult {
   success: boolean;
 }
 
+export interface LoadedResult {
+  orderResultId: string;
+  orderResult: PackagePosition[];
+  reportFiles: ReportFile[];
+  shipments?: PackagePosition[][];
+  isMultiShipment: boolean;
+  turnedCount: number;
+}
+
 export interface ReportFile {
   id?: string;
   name: string;
@@ -51,14 +60,7 @@ export class ResultStepService {
    * 2. Status endpoint'i poll edilir (ready=true olana kadar)
    * 3. OrderResult çekilir, rapor üretilir
    */
-  calculateAndGenerateReport(multiShipment: boolean = false): Observable<{
-    orderResultId: string;
-    orderResult: PackagePosition[];
-    reportFiles: ReportFile[];
-    shipments?: PackagePosition[][];
-    isMultiShipment: boolean;
-    turnedCount: number;
-  }> {
+  calculateAndGenerateReport(multiShipment: boolean = false): Observable<LoadedResult> {
     const orderId = this.orderIdSignal();
 
     return this.repositoryService.calculatePacking(multiShipment, orderId).pipe(
@@ -71,9 +73,34 @@ export class ResultStepService {
           );
         }
         // Hesap bitti — sonucu çek
-        return this.orderResultService.getByOrderId(orderId);
-      }),
-      switchMap(results => {
+        return this.loadResultAndReport(orderId);
+      })
+    );
+  }
+
+  /** Kayıtlı yerleşimi okur ve raporları ona göre yeniden üretir. */
+  private loadResultAndReport(orderId: string): Observable<LoadedResult> {
+    return this.loadResult(orderId).pipe(
+      switchMap(result => this.repositoryService.createReport(orderId).pipe(
+        map(response => ({
+          ...result,
+          reportFiles: Array.isArray(response?.files)
+            ? response.files.map((file: any) => ({
+              id: file.id,
+              name: file.name,
+              type: file.type || file.file_type,
+              file: file.file
+            }))
+            : []
+        }))
+      ))
+    );
+  }
+
+  /** Kayıtlı yerleşimi okur (raporlara dokunmaz, reportFiles boştur). */
+  loadResult(orderId: string): Observable<LoadedResult> {
+    return this.orderResultService.getByOrderId(orderId).pipe(
+      map(results => {
         const orderResultRecord: any = results[0];
         if (!orderResultRecord) {
           throw new Error(this.translate.instant('RESULT_STEP.CALCULATION_FAILED'));
@@ -90,23 +117,7 @@ export class ResultStepService {
           (sum: number, s: any) => sum + (s.turned_ids?.length ?? 0), 0);
         const orderResult: PackagePosition[] = shipments[0] ?? [];
 
-        return this.repositoryService.createReport(orderId).pipe(
-          map(reportResponse => ({
-            orderResultId,
-            orderResult,
-            shipments,
-            isMultiShipment,
-            turnedCount,
-            reportFiles: Array.isArray(reportResponse?.files)
-              ? reportResponse.files.map((file: any) => ({
-                id: file.id,
-                name: file.name,
-                type: file.type || file.file_type,
-                file: file.file
-              }))
-              : []
-          }))
-        );
+        return { orderResultId, orderResult, shipments, isMultiShipment, turnedCount, reportFiles: [] };
       })
     );
   }

@@ -120,9 +120,11 @@
           <div class="card-header">
             <span class="card-title">{{ card.title }}</span>
 
-            <span class="source-chip" [class]="'source-' + card.revision.source">
-              {{ 'ORDER_HISTORY.SOURCE_' + card.revision.source.toUpperCase() | translate }}
+            @for (source of card.revision.sources; track source) {
+            <span class="source-chip" [class]="'source-' + source">
+              {{ 'ORDER_HISTORY.SOURCE_' + source.toUpperCase() | translate }}
             </span>
+            }
 
             <span class="spacer"></span>
 

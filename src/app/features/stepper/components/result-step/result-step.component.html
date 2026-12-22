@@ -120,6 +120,9 @@
           [disabled]="fillAnalysisLoading()" [title]="'FILL_ANALYSIS.BUTTON_TITLE' | translate">
           <mat-icon>{{ fillAnalysisLoading() ? 'hourglass_top' : 'local_shipping' }}</mat-icon>
           <span>{{ 'FILL_ANALYSIS.BUTTON' | translate }}</span>
+          @if (suggestionCount()) {
+          <span class="suggestion-count">{{ suggestionCount() }}</span>
+          }
         </button>
         <button class="customer-copy-btn" (click)="copyCustomerLink()"
           [title]="'RESULT_STEP.COPY_LINK' | translate">

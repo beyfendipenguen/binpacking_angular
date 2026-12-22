@@ -24,13 +24,17 @@ export interface RevisionSnapshotRow {
   unit_price: string;
 }
 
-export type RevisionSource = 'initial' | 'manual' | 'bulk_upload';
+export type RevisionSource =
+  | 'initial' | 'manual' | 'bulk_upload' | 'erp_import' | 'split' | 'merge'
+  | 'fill_analysis'        // doluluk önerisi uygulandı
+  | 'fill_analysis_undo';  // uygulanan öneri geri alındı
 
 export interface OrderRevision extends Base {
   version: number;                 // her capture'da artan iç sayaç
   rev_no: number;                  // Order.name'deki Rev numarası
   order_name: string;              // o anki sipariş adı (örn. THER.3.Rev1)
   source: RevisionSource;
+  sources: RevisionSource[];       // kartın kapsadığı bütün adımların kaynakları
   snapshot: RevisionSnapshotRow[];
   diff: RevisionDiff | null;       // bir önceki version'a göre (adım adım)
   rev_diff: RevisionDiff | null;   // bir önceki Rev'in son haline göre (müşteriye gösterilecek)

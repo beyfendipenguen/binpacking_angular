@@ -20,7 +20,23 @@ export class OrderFillAnalysisService extends GenericCrudService<OrderFillAnalys
     return this.http.post<OrderFillAnalysis>(`${this.apiUrl}${orderId}/analyze/`, {});
   }
 
-  /** En son kayıt; hiç yoksa null. */
+  /**
+   * Önerileri (tır başına en fazla bir) siparişe uygular; sipariş analizden
+   * sonra değiştiyse 409. revise: sipariş yeni Rev numarası alsın.
+   */
+  apply(orderId: string, analysisId: string, suggestionIds: string[], revise: boolean): Observable<unknown> {
+    this.ensureApiUrl();
+    return this.http.post(
+      `${this.apiUrl}${orderId}/apply/`, { analysis_id: analysisId, suggestion_ids: suggestionIds, revise });
+  }
+
+  /** Uygulanan öneriyi geri alır. force: sonradan yapılan değişiklikler de silinsin. */
+  undo(orderId: string, analysisId: string, force: boolean): Observable<unknown> {
+    this.ensureApiUrl();
+    return this.http.post(`${this.apiUrl}${orderId}/undo/`, { analysis_id: analysisId, force });
+  }
+
+  /** Siparişin şu anki haline ait son analiz; yoksa ya da eskidiyse null. */
   getLatest(orderId: string): Observable<OrderFillAnalysis | null> {
     this.ensureApiUrl();
     return this.http.get<OrderFillAnalysis | null>(`${this.apiUrl}${orderId}/latest/`);

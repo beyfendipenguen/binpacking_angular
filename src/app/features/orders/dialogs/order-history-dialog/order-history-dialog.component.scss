@@ -145,6 +145,19 @@
     color: #2c5482;
   }
 
+  &.source-fill_analysis {
+    background: #e8f5e9;
+    color: #2e7d32;
+  }
+
+  &.source-fill_analysis_undo {
+    background: #fff3e0;
+    color: #b45309;
+  }
+
+  &.source-erp_import,
+  &.source-split,
+  &.source-merge,
   &.source-bulk_upload {
     background: #ede7f6;
     color: #5e35b1;
