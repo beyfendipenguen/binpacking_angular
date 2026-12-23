@@ -90,6 +90,7 @@
     "PERMISSION_MANAGEMENT": "Permission Management"
   },
   "MESSAGING": {
+    "ANNOUNCEMENT_OK": "Got it",
     "NOTIFICATIONS": "Notifications",
     "NO_NOTIFICATIONS": "No notifications yet",
     "MARK_ALL_READ": "Mark all as read",

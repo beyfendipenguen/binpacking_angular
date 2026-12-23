@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,10 +16,15 @@ import {
   AppState,
   MessagingActions,
   selectNotifications,
+  selectPendingAnnouncements,
   selectUnreadMessages,
   selectUnreadNotifications,
+  selectUser,
 } from '@app/store';
 import { AppNotification } from '@features/interfaces/messaging.interface';
+import { MessagingService } from '@features/services/messaging.service';
+import { TourService } from '@features/services/tour.service';
+import { AnnouncementDialogComponent } from './announcement-dialog.component';
 import { MessagesDialogComponent } from './messages-dialog.component';
 
 /** Header'da profil fotoğrafının yanındaki bildirim (zil) ve mesaj ikonları. */
@@ -89,7 +94,10 @@ import { MessagesDialogComponent } from './messages-dialog.component';
         @for (n of notifications(); track n.id) {
         <div class="hm__item" role="menuitem" tabindex="0" [class.hm__item--unread]="!n.is_read"
           (click)="open(n)" (keydown.enter)="open(n)">
-          <span class="hm__item-title">{{ n.title }}</span>
+          <span class="hm__item-title">
+            @if (n.is_announcement) { <mat-icon class="hm__item-icon">campaign</mat-icon> }
+            {{ n.title }}
+          </span>
           @if (n.body) { <span class="hm__item-body">{{ n.body }}</span> }
           <span class="hm__item-time">{{ n.created_at | date: 'dd.MM HH:mm' }}</span>
         </div>
@@ -142,7 +150,8 @@ import { MessagesDialogComponent } from './messages-dialog.component';
     .hm__item { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; cursor: pointer; white-space: normal; word-break: break-word; line-height: 1.35; border-bottom: 1px solid #f1f5f9; }
     .hm__item:hover { background: #f3f4f6; }
     .hm__item--unread { background: #eff6ff; }
-    .hm__item-title { font-weight: 500; }
+    .hm__item-title { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+    .hm__item-icon { width: 18px; height: 18px; font-size: 18px; color: #006a6a; flex-shrink: 0; }
     .hm__item-body { font-size: 12px; color: #4b5563; }
     .hm__item-time { font-size: 11px; color: #9ca3af; }
     .hm__empty { text-align: center; color: #9ca3af; padding: 16px; font-size: 13px; }
@@ -151,6 +160,8 @@ import { MessagesDialogComponent } from './messages-dialog.component';
 export class HeaderMessagingComponent implements OnDestroy {
   private readonly store = inject(Store<AppState>);
   private readonly dialog = inject(MatDialog);
+  private readonly messaging = inject(MessagingService);
+  private readonly tour = inject(TourService);
   private readonly router = inject(Router);
   private readonly pageTitle = inject(Title);
 
@@ -171,6 +182,28 @@ export class HeaderMessagingComponent implements OnDestroy {
   readonly msgToast = signal<{ count: number } | null>(null);
   /** Balonda gösterilen: en yeni okunmamış bildirimin başlığı. */
   readonly latestUnreadTitle = computed(() => this.notifications().find(n => !n.is_read)?.title ?? '');
+
+  // ───── Duyurular: girişte kendiliğinden açılır, sonra zil menüsünden ─────
+  private readonly pendingAnnouncements = this.store.selectSignal(selectPendingAnnouncements);
+  /** Bu girişte bakıldı; oturum ortasında yayınlanan duyuru işi bölmez, balonla haber verilir */
+  private announcementsChecked = false;
+  private announcementTimer?: ReturnType<typeof setTimeout>;
+  private readonly user = this.store.selectSignal(selectUser);
+
+  private readonly announcementEffect = effect(() => {
+    const pending = this.pendingAnnouncements();
+    if (pending === null || this.announcementsChecked) return;
+    if (!pending.length) {
+      this.announcementsChecked = true;
+      return;
+    }
+    clearTimeout(this.announcementTimer);
+    // Girişte hemen açılır. Sadece demo şirketinde tanıtım turu (girişten 1,5 sn
+    // sonra başlıyor) beklenir: ikisi üst üste binmesin.
+    const companyId = untracked(this.user)?.company?.id;
+    const delay = companyId && this.tour.shouldShowTour(companyId) ? 2000 : 0;
+    this.announcementTimer = setTimeout(() => this.showPendingAnnouncements(pending), delay);
+  });
 
   private prevNotif = 0;
   private prevMsg = 0;
@@ -201,6 +234,7 @@ export class HeaderMessagingComponent implements OnDestroy {
   ngOnDestroy(): void {
     clearTimeout(this.toastTimers.notif);
     clearTimeout(this.toastTimers.msg);
+    clearTimeout(this.announcementTimer);
     this.updateTabTitle(0);
   }
 
@@ -266,7 +300,45 @@ export class HeaderMessagingComponent implements OnDestroy {
     this.store.dispatch(MessagingActions.markAllNotificationsRead());
   }
 
+  /** Bekleyen duyuruları sırayla açar; her biri kapatılınca okundu sayılır. */
+  private async showPendingAnnouncements(ids: string[]): Promise<void> {
+    // Tur sürüyorsa bir sonraki yoklamada yeniden denenir
+    if (this.announcementsChecked || localStorage.getItem('tour_active') === 'true') return;
+    this.announcementsChecked = true;
+    // Açık başka pencere varsa kapanmasını bekle (yoksa hemen devam eder)
+    await firstValueFrom(this.dialog.afterAllClosed);
+    this.dismissToast('notif');
+    for (const id of ids) {
+      await this.openAnnouncement(id);
+    }
+  }
+
+  private async openAnnouncement(id: string): Promise<void> {
+    let announcement;
+    try {
+      announcement = await firstValueFrom(this.messaging.getAnnouncement(id));
+    } catch {
+      return; // yayından kaldırılmış ya da bağlantı yok: okundu sayma, sonraki girişte açılır
+    }
+    const ref = this.dialog.open(AnnouncementDialogComponent, {
+      width: '680px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      // Okunmamış duyuru boşluğa tıklayınca / Esc ile yanlışlıkla kapanmasın
+      disableClose: !announcement.is_read,
+      data: announcement,
+    });
+    await firstValueFrom(ref.afterClosed());
+    if (!announcement.is_read) {
+      this.store.dispatch(MessagingActions.markNotificationRead({ id }));
+    }
+  }
+
   open(n: AppNotification): void {
+    if (n.is_announcement) {
+      this.openAnnouncement(n.id);
+      return;
+    }
     if (!n.is_read) this.store.dispatch(MessagingActions.markNotificationRead({ id: n.id }));
     if (n.link) {
       if (/^https?:\/\//i.test(n.link)) window.open(n.link, '_blank', 'noopener');

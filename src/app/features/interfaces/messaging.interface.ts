@@ -7,6 +7,8 @@ export interface AppNotification {
   kind: NotificationKind;
   title: string;
   body: string;
+  /** Zengin içerikli duyuru: tıklanınca duyuru penceresi açılır (body = kısa özet) */
+  is_announcement: boolean;
   link: string;
   is_read: boolean;
   created_at: string;
@@ -15,6 +17,17 @@ export interface AppNotification {
 export interface MessagingSummary {
   unread_notifications: number;
   unread_messages: number;
+  /** Henüz kapatılmamış duyuruların bildirim id'leri (eski → yeni) */
+  pending_announcements: string[];
+}
+
+export interface AnnouncementContent {
+  /** Bildirim id'si */
+  id: string;
+  title: string;
+  html: string;
+  published_at: string | null;
+  is_read: boolean;
 }
 
 export interface MessagingPeer {

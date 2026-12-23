@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { SKIP_LOADING } from '@app/shared/loading/skip-loading.token';
 import {
+  AnnouncementContent,
   AppNotification,
   ChatMessage,
   ConversationSummary,
@@ -40,6 +41,11 @@ export class MessagingService {
       params,
       ...this.silent(true),
     });
+  }
+
+  getAnnouncement(notificationId: string): Observable<AnnouncementContent> {
+    return this.http.get<AnnouncementContent>(
+      this.url(`notifications/${notificationId}/announcement/`), this.silent(true));
   }
 
   markNotificationRead(id: string): Observable<AppNotification> {

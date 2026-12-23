@@ -17,10 +17,11 @@ describe('messaging store', () => {
   it('loadSummarySuccess okunmamış sayaçlarını yazar', () => {
     const s = reduce(
       initialMessagingState,
-      A.loadSummarySuccess({ summary: { unread_notifications: 3, unread_messages: 5 } })
+      A.loadSummarySuccess({ summary: { unread_notifications: 3, unread_messages: 5, pending_announcements: ['a'] } })
     );
     expect(s.unreadNotifications).toBe(3);
     expect(s.unreadMessages).toBe(5);
+    expect(s.pendingAnnouncements).toEqual(['a']);
   });
 
   it('loadNotifications yükleniyor bayrağını açar, success kapatır ve listeyi yazar', () => {

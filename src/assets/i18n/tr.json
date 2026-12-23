@@ -90,6 +90,7 @@
     "PERMISSION_MANAGEMENT": "Yetki Yönetimi"
   },
   "MESSAGING": {
+    "ANNOUNCEMENT_OK": "Anladım",
     "NOTIFICATIONS": "Bildirimler",
     "NO_NOTIFICATIONS": "Henüz bildirim yok",
     "MARK_ALL_READ": "Tümünü okundu işaretle",

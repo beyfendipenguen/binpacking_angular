@@ -9,6 +9,7 @@ export const messagingReducer = createReducer(
     ...state,
     unreadNotifications: summary.unread_notifications,
     unreadMessages: summary.unread_messages,
+    pendingAnnouncements: summary.pending_announcements ?? [],
   })),
 
   on(MessagingActions.loadNotifications, (state) => ({ ...state, notificationsLoading: true })),

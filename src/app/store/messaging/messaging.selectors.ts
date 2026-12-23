@@ -13,6 +13,11 @@ export const selectUnreadMessages = createSelector(
   selectMessagingState,
   (s: MessagingState): number => s.unreadMessages
 );
+export const selectPendingAnnouncements = createSelector(
+  selectMessagingState,
+  (s: MessagingState): string[] | null => s.pendingAnnouncements
+);
+
 export const selectNotifications = createSelector(
   selectMessagingState,
   (s: MessagingState): AppNotification[] => s.notifications

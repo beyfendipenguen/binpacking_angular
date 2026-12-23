@@ -55,7 +55,8 @@ export class MessagingEffects {
       ofType(MessagingActions.markNotificationRead),
       mergeMap(({ id }) =>
         this.messagingService.markNotificationRead(id).pipe(
-          map(() => MessagingActions.markNotificationReadSuccess({ id })),
+          // Girişte açılan duyuru henüz listede olmayabilir: sayacı sunucudan da tazele
+          mergeMap(() => [MessagingActions.markNotificationReadSuccess({ id }), MessagingActions.loadSummary()]),
           catchError(() => EMPTY)
         )
       )

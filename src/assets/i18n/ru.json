@@ -87,6 +87,7 @@
     "PERMISSION_MANAGEMENT": "Управление правами"
   },
   "MESSAGING": {
+    "ANNOUNCEMENT_OK": "Понятно",
     "NOTIFICATIONS": "Уведомления",
     "NO_NOTIFICATIONS": "Уведомлений пока нет",
     "MARK_ALL_READ": "Отметить все как прочитанные",
