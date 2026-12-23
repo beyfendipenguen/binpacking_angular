@@ -187,6 +187,8 @@ export class HeaderMessagingComponent implements OnDestroy {
   private readonly pendingAnnouncements = this.store.selectSignal(selectPendingAnnouncements);
   /** Bu girişte bakıldı; oturum ortasında yayınlanan duyuru işi bölmez, balonla haber verilir */
   private announcementsChecked = false;
+  /** Girişteki duyurular bitti: artık yeni bildirimler balonla haber verilir */
+  private loginAnnouncementsDone = false;
   private announcementTimer?: ReturnType<typeof setTimeout>;
   private readonly user = this.store.selectSignal(selectUser);
 
@@ -195,6 +197,7 @@ export class HeaderMessagingComponent implements OnDestroy {
     if (pending === null || this.announcementsChecked) return;
     if (!pending.length) {
       this.announcementsChecked = true;
+      this.loginAnnouncementsDone = true;
       return;
     }
     clearTimeout(this.announcementTimer);
@@ -239,6 +242,9 @@ export class HeaderMessagingComponent implements OnDestroy {
   }
 
   private showToast(kind: 'notif' | 'msg', count: number): void {
+    // Okunmamışların hepsi birazdan penceresi açılacak duyurularsa balon gereksiz
+    const opening = this.loginAnnouncementsDone ? 0 : this.pendingAnnouncements()?.length ?? 0;
+    if (kind === 'notif' && count <= opening) return;
     // Görünüm (ViewChild) hazır olsun diye bir sonraki turda göster.
     setTimeout(() => {
       if (kind === 'notif') {
@@ -311,6 +317,7 @@ export class HeaderMessagingComponent implements OnDestroy {
     for (const id of ids) {
       await this.openAnnouncement(id);
     }
+    this.loginAnnouncementsDone = true;
   }
 
   private async openAnnouncement(id: string): Promise<void> {

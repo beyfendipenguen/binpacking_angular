@@ -111,7 +111,7 @@
               <button mat-icon-button (click)="openPreparation(row.order_id, 'suggestions')"
                 [matTooltip]="'PREPARATION.SUGGESTIONS' | translate"
                 [attr.aria-label]="'PREPARATION.SUGGESTIONS' | translate"
-                [matBadge]="preparation(row)?.suggestions || null" matBadgeSize="small">
+                [matBadge]="preparation(row)?.suggestions || null" matBadgeSize="medium">
                 <mat-icon>lightbulb</mat-icon>
               </button>
               <button mat-icon-button (click)="openPreparation(row.order_id, 'files')"
