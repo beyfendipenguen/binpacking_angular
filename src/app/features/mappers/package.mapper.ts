@@ -15,6 +15,7 @@ export function mapPackageReadDtoListToIUiPackageList(packages: PackageReadDto[]
       alignment: pkg.alignment,
       priority: pkg.priority,
       height: pkg.height,
+      shape: pkg.shape,
       pallet: pkg.pallet ? new UiPallet({ ...pkg.pallet }) : null,
       package_details: pkg.package_details,
     } as IUiPackage

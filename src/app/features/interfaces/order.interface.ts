@@ -1,4 +1,5 @@
 import { CompanyRelation } from "./company-relation.interface";
+import { PalletShape } from "./package.interface";
 import { Truck } from "./truck.interface";
 import { Base } from "@core/interfaces/base.interface";
 import { WeightCategory } from "./weight-category.interface";
@@ -27,6 +28,8 @@ export interface PublicOrderViewData {
   organization_name: string;
   truck_dimensions: [number, number, number];
   order_result: PackagePosition[];
+  /** Düz kutu olmayan paletler: paket id → palet eni + şekil */
+  pallet_shapes?: Record<string, { width: number; shape: PalletShape }>;
   package_count: number;
   total_weight: number;
 }

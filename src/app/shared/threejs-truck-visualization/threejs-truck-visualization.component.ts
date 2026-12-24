@@ -24,6 +24,8 @@ import { FormsModule } from '@angular/forms';
 import * as THREE from 'three';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
+import { PalletShape } from '@app/features/interfaces/package.interface';
+import { IUiPackage } from '@app/features/stepper/interfaces/ui-interfaces/ui-package.interface';
 import { AppState, PackageGroupsActions, selectMultiSelectedIds, selectPackageGroups, selectActiveShipmentIndex, selectDeletedPackages, selectFirstZoneDepthMm, selectIsMultiShipment, selectOrderResult, selectPackages, selectRearClearance, selectShipments, selectStep3IsDirty, selectTruck, selectUserPermissions, selectZoneWeightLimits, StepperResultActions } from '../../store';
 import { StepperUiActions } from '@app/store/stepper/actions/stepper-ui.actions';
 import { StepperPackageActions } from '@app/store/stepper/actions/stepper-package.actions';
@@ -32,7 +34,7 @@ import { DECK_TOP_Y, FOV_SENSITIVITY_SCALE, ThreeJSComponents, ThreeJSInitializa
 import { getQualityProfile } from './services/threejs-quality';
 import {
   CameraTransition, LoadAnimation, PackageHighlighter,
-  boxEdges, buildLoadGeometry, buildPalletGeometries, createLoadMaterial,
+  boxEdges, buildLoadGeometry, buildPalletGeometries, createLoadMaterial, isPlainBox, orientShape,
   getPalletHeight, packageMeshPosition,
 } from './services/threejs-visuals';
 import { PackagesStateService } from './services/packages-state.service';
@@ -368,6 +370,35 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
     if (!this.isViewReady) return;
     untracked(() => {
       this.createPlateVisualization();
+    });
+  });
+
+  /** Düz kutu olmayan (karışık / dikey) paletler: pkgId → şekil + palet eni. */
+  private readonly shapeSources = computed(() => {
+    const sources = new Map<string, { shape: PalletShape; palletWidth: number }>();
+    for (const pkg of Object.values(this.packagesSignal() ?? {}) as IUiPackage[]) {
+      const palletWidth = Number(pkg.pallet?.dimension?.width);
+      if (pkg.shape && !isPlainBox(pkg.shape) && palletWidth) sources.set(pkg.id, { shape: pkg.shape, palletWidth });
+    }
+    return sources;
+  });
+
+  // Paketler sahneden sonra yüklenir ya da içerikleri değişirse yalnızca şekli
+  // değişen paletler yeniden çizilir.
+  private shapeSyncEffect = effect(() => {
+    this.shapeSources();
+    if (!this.isViewReady) return;
+    untracked(() => {
+      const stale = (pkg: PackageData) =>
+        !!pkg.mesh && !pkg.isBeingDragged
+        && pkg.mesh.userData['shapeKey'] !== JSON.stringify(this.shapeOf(pkg));
+      const inTruck = this.processedPackagesSignal().filter(stale);
+      const onPlate = this.packagesStateService.deletedPackages().filter(stale);
+      if (!inTruck.length && !onPlate.length) return;
+      inTruck.forEach(pkg => this.recreatePackageMesh(pkg));
+      onPlate.forEach(pkg => this.refreshSinglePlatePackageMesh(pkg));
+      this.highlightSelectedPackage();
+      this.renderManager.requestRender();
     });
   });
 
@@ -1398,12 +1429,13 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
 
     const visualHeight = packageData.height - palletHeight;
 
+    const shape = this.shapeOf(packageData);
     // Gövde: düz kutu yerine katmanlı "gerçek yük" (çizgili ürün katmanları +
     // köşe korumaları + üst kapak) — TEK birleşik geometri, renkler vertex color.
     // Dış ölçüler (length × visualHeight × width) aynı kaldığı için seçim,
     // sürükleme, çarpışma ve etiket mantığı etkilenmez.
     const geometry = buildLoadGeometry(
-      packageData.length, visualHeight, packageData.width, packageData.color ?? '#9aa7a5'
+      packageData.length, visualHeight, packageData.width, packageData.color ?? '#9aa7a5', shape
     );
 
     // Düşük kalite modunda ucuz (Lambert) materyal. Renk vertex color'dan gelir;
@@ -1420,15 +1452,18 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
 
     mesh.castShadow = this.quality.shadows;
     mesh.receiveShadow = this.quality.shadows;
-    mesh.userData = { packageData };
+    mesh.userData = { packageData, shapeKey: JSON.stringify(shape) };
 
-    // Dış hat: yükün zarfı (katmanların değil) — çok hafif
-    const lineMat = new THREE.LineBasicMaterial({
-      color: 0x000000, transparent: true, opacity: 0.12
-    });
-    mesh.add(new THREE.LineSegments(
-      boxEdges(packageData.length, visualHeight, packageData.width), lineMat
-    ));
+    // Dış hat: yükün zarfı (katmanların değil) — çok hafif. Kademeli yükte
+    // boşluğu kutu gibi göstereceği için çizilmez.
+    if (isPlainBox(shape)) {
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0x000000, transparent: true, opacity: 0.12
+      });
+      mesh.add(new THREE.LineSegments(
+        boxEdges(packageData.length, visualHeight, packageData.width), lineMat
+      ));
+    }
 
     // Palet mesh merkezine göre tam alta
     palletGroup.position.set(
@@ -1463,6 +1498,14 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
     }
 
     return mesh;
+  }
+
+  /** Paletin tırdaki yönüne göre kaba şekli (kademeli / dikey); düz kutuysa boş. */
+  private shapeOf(packageData: PackageData): PalletShape {
+    const source = this.shapeSources().get(packageData.pkgId);
+    return source
+      ? orientShape(source.shape, source.palletWidth, packageData.length, packageData.width)
+      : [];
   }
 
   /** Palet yüksekliği — createPalletMesh ile AYNI formül (etiket/boyut hesapları için). */
@@ -1516,51 +1559,24 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
     const lines = this.getPackageDetailLines(packageData);
     if (lines.length === 0) return [];
 
-    const halfLength = packageData.length / 2;
-    const halfWidth = packageData.width / 2;
-    const halfHeight = visualHeight / 2;
+    // Kademeli palette de yüzün TAMAMI kullanılır: yazı tek bir basamağa
+    // sıkıştırılırsa çok ürünlü paletlerde okunamayacak kadar küçülüyor.
+    const { length, width } = packageData;
     const eps = 2; // z-fighting'i önlemek için yüzeyden ufak dışa offset
 
     const labels: THREE.Mesh[] = [];
-
-    // Üst yüzey (length × width) — normal +Y
-    const top = this.createFaceLabelPlane(lines, packageData.length, packageData.width);
-    if (top) {
-      top.rotation.x = -Math.PI / 2;
-      top.position.set(0, halfHeight + eps, 0);
-      labels.push(top);
-    }
-
-    // Ön yüzey +Z (length × height) — normal +Z (varsayılan)
-    const front = this.createFaceLabelPlane(lines, packageData.length, visualHeight);
-    if (front) {
-      front.position.set(0, 0, halfWidth + eps);
-      labels.push(front);
-    }
-
-    // Arka yüzey -Z (length × height) — normal -Z
-    const back = this.createFaceLabelPlane(lines, packageData.length, visualHeight);
-    if (back) {
-      back.rotation.y = Math.PI;
-      back.position.set(0, 0, -halfWidth - eps);
-      labels.push(back);
-    }
-
-    // Sol yüzey -X (width × height) — normal -X
-    const left = this.createFaceLabelPlane(lines, packageData.width, visualHeight);
-    if (left) {
-      left.rotation.y = -Math.PI / 2;
-      left.position.set(-halfLength - eps, 0, 0);
-      labels.push(left);
-    }
-
-    // Sağ yüzey +X (width × height) — normal +X
-    const right = this.createFaceLabelPlane(lines, packageData.width, visualHeight);
-    if (right) {
-      right.rotation.y = Math.PI / 2;
-      right.position.set(halfLength + eps, 0, 0);
-      labels.push(right);
-    }
+    const place = (faceW: number, faceH: number, x: number, y: number, z: number, rx: number, ry: number) => {
+      const plane = this.createFaceLabelPlane(lines, faceW, faceH);
+      if (!plane) return;
+      plane.rotation.set(rx, ry, 0);
+      plane.position.set(x, y, z);
+      labels.push(plane);
+    };
+    place(length, width, 0, visualHeight / 2 + eps, 0, -Math.PI / 2, 0);        // üst
+    place(length, visualHeight, 0, 0, width / 2 + eps, 0, 0);                   // ön +Z
+    place(length, visualHeight, 0, 0, -width / 2 - eps, 0, Math.PI);            // arka -Z
+    place(width, visualHeight, -length / 2 - eps, 0, 0, 0, -Math.PI / 2);       // sol -X
+    place(width, visualHeight, length / 2 + eps, 0, 0, 0, Math.PI / 2);         // sağ +X
 
     // Sayfa yenilendiğinde localStorage'dan "her zaman göster" tercihi
     // açık geliyorsa etiketler ilk andan itibaren görünür olmalı — sadece
@@ -1636,7 +1652,8 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
-      side: THREE.DoubleSide,
+      // Tek yüz: kademeli paletin boşluğundan arka etiketin tersi görünmesin
+      side: THREE.FrontSide,
     });
 
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(faceW, faceH), material);

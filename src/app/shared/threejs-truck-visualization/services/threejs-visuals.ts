@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PalletShape, PalletShapeStep, StandingShape } from '@app/features/interfaces/package.interface';
 
 /**
  * 3D görünümün PAYLAŞILAN görsel yapı taşları.
@@ -22,6 +23,11 @@ const LOAD_LAYER_GAP = 8;       // katmanlar arası boşluk
 const LOAD_INSET = 25;          // katmanların palet kenarından içeri payı
 const LOAD_CORNER = 50;         // karton köşe koruma kesiti
 const LOAD_CAP = 25;            // üst kapak kalınlığı
+const STANDING_CAP = 45;             // dikey üründe uç koruması yüksekliği
+const STANDING_CAP_OUT = 4;          // uç korumasının gövdeden taşması
+const STANDING_SEPARATOR_MIN = 100;  // sıralar arasındaki ara paletin yüksekliği
+const STANDING_SEPARATOR_MAX = 140;
+const COLOR_WOOD = new THREE.Color(0xc79a5b);
 const COLOR_WHITE = new THREE.Color(0xffffff);
 const COLOR_CORNER = new THREE.Color(0xd9c3a0);
 
@@ -138,11 +144,14 @@ export function buildPalletGeometries(
  *    beyazla karışımı, sırayla %62 / %50 → yandan çizgili görünür
  *  - 4 köşede karton köşe koruma
  *  - üstte ince kapak (palet renginin %72 tonu)
+ * `shape` verilirse (karışık palet) aynı parçalar her basamağın kendi sınırına çizilir:
+ * katmanlar daralır, köşe koruma ve kapak basamağı takip eder. Zarf yine değişmez.
  * Renkler vertex color'dır: materyal `vertexColors: true` ve beyaz olmalı
  * (bkz. createLoadMaterial).
  */
 export function buildLoadGeometry(
-  length: number, height: number, width: number, colorHex: string | number
+  length: number, height: number, width: number, colorHex: string | number,
+  shape: PalletShape = []
 ): THREE.BufferGeometry {
   const base = new THREE.Color(colorHex as THREE.ColorRepresentation);
   const tone = (k: number) => COLOR_WHITE.clone().lerp(base, k);
@@ -152,7 +161,8 @@ export function buildLoadGeometry(
     return mergeBoxes([{ w: length, h: Math.max(height, 1), d: width, x: 0, y: 0, z: 0, color: tone(0.62) }]);
   }
 
-  const inset = Math.min(LOAD_INSET, length * 0.04, width * 0.04);
+  if (!Array.isArray(shape)) return buildStandingGeometry(length, height, width, tone, shape);
+
   const stackH = height - LOAD_CAP - 5;                 // kapak altındaki yığın
   const layers = Math.max(1, Math.round(stackH / LOAD_LAYER_PITCH));
   const pitch = stackH / layers;
@@ -160,27 +170,133 @@ export function buildLoadGeometry(
   const bottom = -height / 2;
 
   const boxes: BoxSpec[] = [];
-  const toneA = tone(0.62), toneB = tone(0.5);
-  for (let k = 0; k < layers; k++) {
-    boxes.push({
-      w: length - 2 * inset, h: pitch - gap, d: width - 2 * inset,
-      x: 0, y: bottom + k * pitch + pitch / 2, z: 0,
-      color: k % 2 ? toneB : toneA,
-    });
-  }
+  const toneA = tone(0.62), toneB = tone(0.5), toneCap = tone(0.72);
+  const steps: PalletShapeStep[] = shape.length ? shape : [[0, 0, 1, 1, 1]];
 
-  const c = Math.min(LOAD_CORNER, length * 0.08, width * 0.08);
-  const cx = length / 2 - c / 2, cz = width / 2 - c / 2;
-  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => boxes.push({
-    w: c, h: stackH, d: c, x: a * cx, y: bottom + stackH / 2, z: b * cz, color: COLOR_CORNER,
-  }));
+  let firstLayer = 0;
+  steps.forEach(([x0, z0, x1, z1, top], index) => {
+    const isTop = index === steps.length - 1;
+    // Basamak sınırı en yakın katmana oturur; her basamak en az bir katman kalır
+    const lastLayer = isTop
+      ? layers
+      : Math.min(layers - 1, Math.max(firstLayer + 1, Math.round(top * layers)));
+    if (lastLayer <= firstLayer) return;
 
-  boxes.push({
-    w: length - inset, h: LOAD_CAP, d: width - inset,
-    x: 0, y: height / 2 - LOAD_CAP / 2, z: 0, color: tone(0.72),
+    const w = (x1 - x0) * length, d = (z1 - z0) * width;
+    const inset = Math.min(LOAD_INSET, w * 0.04, d * 0.04);
+    const cx = ((x0 + x1) / 2 - 0.5) * length, cz = ((z0 + z1) / 2 - 0.5) * width;
+    for (let k = firstLayer; k < lastLayer; k++) {
+      boxes.push({
+        w: w - 2 * inset, h: pitch - gap, d: d - 2 * inset,
+        x: cx, y: bottom + k * pitch + pitch / 2, z: cz,
+        color: k % 2 ? toneB : toneA,
+      });
+    }
+
+    const stepBottom = bottom + firstLayer * pitch;
+    const stepH = (lastLayer - firstLayer) * pitch;
+    const c = Math.min(LOAD_CORNER, w * 0.08, d * 0.08);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => boxes.push({
+      w: c, h: stepH, d: c,
+      x: cx + a * (w / 2 - c / 2), y: stepBottom + stepH / 2, z: cz + b * (d / 2 - c / 2),
+      color: COLOR_CORNER,
+    }));
+
+    if (isTop) {
+      boxes.push({
+        w: w - inset, h: LOAD_CAP, d: d - inset,
+        x: cx, y: height / 2 - LOAD_CAP / 2, z: cz, color: toneCap,
+      });
+    }
+    firstLayer = lastLayer;
   });
 
   return mergeBoxes(boxes);
+}
+
+/** Kademesiz, yatay palet (şekil bilgisi yok). */
+export function isPlainBox(shape: PalletShape): boolean {
+  return Array.isArray(shape) ? shape.length === 0 : !shape.tiers?.length;
+}
+
+/**
+ * Dikey palet: ürünler ayakta, yan yana; sıralar arasında ara palet. Sıralar kayıtlı
+ * yüksekliğe oranlanır (ara palet dahil dış ölçü değişmez); palet kenarından taşan sıra zarfa sığacak kadar sıkıştırılır.
+ */
+function buildStandingGeometry(
+  length: number, height: number, width: number, tone: (k: number) => THREE.Color, shape: StandingShape
+): THREE.BufferGeometry {
+  const { tiers } = shape;
+  const alongX = shape.axis === 'x';
+  const span = alongX ? length : width;   // ürünlerin yan yana dizildiği kenar
+  const side = alongX ? width : length;   // ürünlerin uzandığı kenar
+  const tierHeights = tiers.map(tier => tier[0][3]);
+  const total = tierHeights.reduce((sum, h) => sum + h, 0);
+  const spare = tiers.length > 1 ? (height - total) / (tiers.length - 1) : 0;
+  const separator = tiers.length > 1
+    ? Math.max(STANDING_SEPARATOR_MIN, Math.min(spare, STANDING_SEPARATOR_MAX)) : 0;
+  const scale = (height - separator * (tiers.length - 1)) / total;
+
+  const boxes: BoxSpec[] = [];
+  const push = (along: number, across: number, y: number, a: number, h: number, c: number, color: THREE.Color) =>
+    boxes.push(alongX
+      ? { w: a, h, d: c, x: along, y, z: across, color }
+      : { w: c, h, d: a, x: across, y, z: along, color });
+
+  let bottom = -height / 2;
+  tiers.forEach((tier, index) => {
+    const tierH = tierHeights[index] * scale;
+    const used = tier.reduce((sum, [count, thickness]) => sum + count * thickness, 0);
+    const fit = span / Math.max(1, used);
+    let at = -Math.min(1, used) * span / 2;
+    let n = 0;
+    for (const [count, thickness, reach] of tier) {
+      const pitch = thickness * fit;
+      for (let i = 0; i < count; i++, n++, at += pitch) {
+        const body = pitch - Math.min(LOAD_LAYER_GAP, pitch * 0.12);
+        const across = reach * side - 2 * STANDING_CAP_OUT;
+        const cap = Math.min(STANDING_CAP, tierH * 0.12);
+        // Gövde korumaların içinde biter: yüzeyler aynı düzleme gelirse kamera
+        // döndükçe iki renk birbirine karışıp dalgalanır (z-fighting)
+        push(at + pitch / 2, 0, bottom + tierH / 2, body, tierH - cap, across, tone(n % 2 ? 0.5 : 0.62));
+        // Ürünün alt ve üst ucundaki koyu koruma
+        [bottom + cap / 2, bottom + tierH - cap / 2].forEach(y =>
+          push(at + pitch / 2, 0, y, body + Math.min(2, (pitch - body) / 2), cap, across + 2 * STANDING_CAP_OUT, tone(0.9)));
+      }
+    }
+    bottom += tierH;
+
+    if (separator && index < tiers.length - 1) {
+      const board = separator * 0.18;
+      [bottom + board / 2, bottom + separator - board / 2].forEach(y =>
+        push(0, 0, y, span, board, side, COLOR_WOOD));
+      [-0.44, 0, 0.44].forEach(k =>
+        push(k * span, 0, bottom + separator / 2, span * 0.1, separator - 2 * board, side, COLOR_WOOD));
+      bottom += separator;
+    }
+  });
+  return mergeBoxes(boxes);
+}
+
+/**
+ * Şekli çizime hazırlar: basamakları palete ortalar (hesap köşeye yaslar, depoda ise
+ * boşluk iki yana eşit bırakılır) ve paletin tırdaki yönüne çevirir: `length` palet eninden farklıysa palet
+ * 90° dönüktür ve eksenler yer değiştirir. Palet payı (margin) için en yakın kenara bakılır.
+ */
+export function orientShape(
+  shape: PalletShape | undefined, palletWidth: number, length: number, width: number
+): PalletShape {
+  if (!shape || isPlainBox(shape)) return [];
+  const turned = Math.abs(width - palletWidth) < Math.abs(length - palletWidth);
+  if (!Array.isArray(shape)) {
+    return turned ? { ...shape, axis: shape.axis === 'x' ? 'y' : 'x' } : shape;
+  }
+  return shape.map(([x0, y0, x1, y1, top]): PalletShapeStep => {
+    const gapX = (1 - (x1 - x0)) / 2, gapY = (1 - (y1 - y0)) / 2;
+    return turned
+      ? [gapY, gapX, 1 - gapY, 1 - gapX, top]
+      : [gapX, gapY, 1 - gapX, 1 - gapY, top];
+  });
 }
 
 /** Yük gövdesinin materyali (vertex color). `cheap`: düşük kalite profili (Lambert). */

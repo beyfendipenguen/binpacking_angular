@@ -24,7 +24,7 @@ import {
 import { getQualityProfile } from '@app/shared/threejs-truck-visualization/services/threejs-quality';
 import {
   CameraTransition, LoadAnimation, PackageHighlighter,
-  boxEdges, buildLoadGeometry, buildPalletGeometries, createLoadMaterial, packageMeshPosition,
+  boxEdges, buildLoadGeometry, buildPalletGeometries, createLoadMaterial, isPlainBox, orientShape, packageMeshPosition,
 } from '@app/shared/threejs-truck-visualization/services/threejs-visuals';
 import { ThreeJSRenderManagerService } from '@app/shared/threejs-truck-visualization/services/threejs-render-manager.service';
 import { PublicOrderViewData, PackagePosition } from '../interfaces/order.interface';
@@ -344,9 +344,11 @@ export class PublicOrderViewComponent implements OnInit, AfterViewInit, OnDestro
     const { group: palletGroup, palletHeight } = this.createPalletMesh(pkg.length, pkg.width);
     const visualHeight = pkg.height - palletHeight;
     const shadows = this.quality.shadows;
+    const source = this.orderData?.pallet_shapes?.[pkg.pkgId];
+    const shape = source ? orientShape(source.shape, source.width, pkg.length, pkg.width) : [];
 
     const mesh = new THREE.Mesh(
-      buildLoadGeometry(pkg.length, visualHeight, pkg.width, pkg.color),
+      buildLoadGeometry(pkg.length, visualHeight, pkg.width, pkg.color, shape),
       createLoadMaterial(this.quality.cheapMaterials)
     );
     packageMeshPosition(pkg, mesh.position);
@@ -354,12 +356,14 @@ export class PublicOrderViewComponent implements OnInit, AfterViewInit, OnDestro
     mesh.receiveShadow = shadows;
     mesh.userData = { packageData: pkg };
 
-    const outline = new THREE.LineSegments(
-      boxEdges(pkg.length, visualHeight, pkg.width),
-      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12 })
-    );
-    outline.raycast = () => { /* seçimi etkilemesin */ };
-    mesh.add(outline);
+    if (isPlainBox(shape)) {
+      const outline = new THREE.LineSegments(
+        boxEdges(pkg.length, visualHeight, pkg.width),
+        new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12 })
+      );
+      outline.raycast = () => { /* seçimi etkilemesin */ };
+      mesh.add(outline);
+    }
 
     palletGroup.position.set(-pkg.length / 2, -pkg.height / 2 - palletHeight / 2, -pkg.width / 2);
     mesh.add(palletGroup);
