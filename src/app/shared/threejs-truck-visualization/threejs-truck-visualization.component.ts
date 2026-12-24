@@ -276,6 +276,9 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
   // margin sadece bottom/right ile konumlananları etkiler), o yüzden bu
   // boşluğu doğrudan piksel hesabına ekliyoruz.
   private readonly RING_VERTICAL_GAP = 14;
+  /** Halka görünüm kenarına en fazla bu kadar yaklaşır; üstte araç çubuğunun altında kalır (px). */
+  private readonly RING_EDGE_MARGIN = 8;
+  private readonly RING_TOP_MARGIN = 64;
 
   // Çakışma/sınır uyarıları — bir paket başka bir paketin İÇİNDE (zorla
   // yerleştirme çakışma kontrolünü kapattığı için mümkün) ya da tır dışında
@@ -297,6 +300,10 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
   private lastPanMouseY = 0;
   private mouseDownTime = 0;
   private mouseMoved = false;
+  private mouseDownX = 0;
+  private mouseDownY = 0;
+  /** Sol tuş basılıyken bu mesafeye (px) kadar oynama sürükleme değil tıklama sayılır. */
+  private readonly CLICK_MOVE_TOLERANCE = 4;
 
   // UI State
   dragModeEnabled = true;
@@ -795,8 +802,22 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
     const x = (this.ringProjectionVector.x * 0.5 + 0.5) * width;
     const y = (-this.ringProjectionVector.y * 0.5 + 0.5) * height - this.RING_VERTICAL_GAP;
 
-    ringEl.style.display = 'flex';
-    ringEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    this.placeRing(ringEl, x, y, width, height);
+  }
+
+  /**
+   * Halkayı alt-orta noktası (x, y) olacak şekilde yerleştirir; görünümün
+   * dışına taşacaksa kenarda tutar (yakınlaştırınca/üst paketlerde kaybolmasın).
+   */
+  private placeRing(ringEl: HTMLElement, x: number, y: number, width: number, height: number): void {
+    ringEl.style.display = 'flex'; // ölçüden önce: gizliyken boyut 0 döner
+
+    const halfWidth = ringEl.offsetWidth / 2 + this.RING_EDGE_MARGIN;
+    const minY = ringEl.offsetHeight + this.RING_TOP_MARGIN;
+    const cx = Math.max(halfWidth, Math.min(width - halfWidth, x));
+    const cy = Math.max(minY, Math.min(height - this.RING_EDGE_MARGIN, y));
+
+    ringEl.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -100%)`;
   }
 
   /**
@@ -842,8 +863,7 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
     const x = (this.ringProjectionVector.x * 0.5 + 0.5) * width;
     const y = (-this.ringProjectionVector.y * 0.5 + 0.5) * height - this.RING_VERTICAL_GAP;
 
-    ringEl.style.display = 'flex';
-    ringEl.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    this.placeRing(ringEl, x, y, width, height);
   }
 
   // Border ekleme
@@ -945,6 +965,9 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
         () => {
           const now = performance.now();
           this.tickCameraAnimation(now);
+          // Kamera matrisini halka/rozet izdüşümünden ÖNCE tazele: three.js bunu
+          // ancak render sırasında yapar, aksi halde bir kare geriden gelip titrerler.
+          this.camera.updateMatrixWorld();
           this.tickLoadAnimation(now);
           this.syncOutlines();
           this.updateActionRingPosition();
@@ -2096,6 +2119,8 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
 
     this.mouseDownTime = Date.now();
     this.mouseMoved = false;
+    this.mouseDownX = event.clientX;
+    this.mouseDownY = event.clientY;
     this.updateMouseCoordinates(event);
 
     if (event.button === 0) {
@@ -2143,6 +2168,12 @@ export class ThreeJSTruckVisualizationComponent implements OnInit, AfterViewInit
   }
 
   private handleMouseMove(event: MouseEvent): void {
+    // Tıklarken elin hafif oynaması seçimi iptal etmesin / paketi kaydırmasın
+    if ((event.buttons & 1) && !this.mouseMoved
+      && Math.hypot(event.clientX - this.mouseDownX, event.clientY - this.mouseDownY) <= this.CLICK_MOVE_TOLERANCE) {
+      return;
+    }
+
     this.mouseMoved = true;
     this.updateMouseCoordinates(event);
 
